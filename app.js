@@ -620,7 +620,7 @@ function render(wantMonth) {
 
   // Weekly
   const allWk = [...group(data, r => weekStart(r.date, startDow)).entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  const weekOffset = Math.max(0, allWk.length - 5);
+  const weekOffset = Math.max(0, allWk.length - 10);
   const chartWk = allWk.slice(weekOffset);
   const chartWp = chartWk.map(([, l]) => pct(l));
   const allWp = allWk.map(([, l]) => pct(l));
