@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fff7f0">
+<title>Fuel Analysis Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">F</span><span>Flight operations <strong>Fuel insights</strong></span></div>
+  <span class="topbar-note"><span class="status-dot"></span> Private, browser-based analysis</span>
+</header>
+<main>
+  <section class="page-intro">
+    <div>
+      <p class="eyebrow">OPERATIONS INTELLIGENCE</p>
+      <h1>Fuel performance</h1>
+      <p class="intro-copy">A clear view of fuel efficiency, crew performance, and delay patterns across your fleet.</p>
+    </div>
+    <div class="intro-mark" aria-hidden="true">FUEL<br><span>↗</span></div>
+  </section>
+
+  <section class="card upload-card noprint">
+    <div class="section-heading">
+      <div><p class="eyebrow">GET STARTED</p><h2>Bring your flight data</h2></div>
+      <span class="step-badge">01</span>
+    </div>
+    <div class="upload-row">
+      <label class="file-picker" for="file">
+        <span class="upload-icon" aria-hidden="true">↑</span>
+        <span><strong>Choose report files</strong><small>CSV or Excel · multiple files supported</small></span>
+        <input type="file" id="file" accept=".csv,.xlsx,.xls" multiple>
+      </label>
+      <button class="button button-secondary" id="export"><span aria-hidden="true">↓</span> Download merged CSV</button>
+      <button class="button button-quiet" id="manageUploads">Manage uploaded reports</button>
+      <button class="button button-quiet" id="clear">Clear stored data</button>
+    </div>
+    <p class="status-message" id="status">No data loaded yet.</p>
+    <details class="data-note">
+      <summary>About your data and supported columns</summary>
+      <p>Each upload is added to previous reports and duplicate flights are ignored. Use Manage uploaded reports to remove an upload; duplicate flights still present in other reports are kept. Data stays in this browser and is not sent to a server. Expected columns: Report Date, A/C Type, Flight No, From, To, Captain, Captain Name, FO, FO Name, OFP Burn Off, Actual Burn Off, Fuel Saves. Delay reason columns are optional.</p>
+    </details>
+  </section>
+
+  <dialog id="uploadManager" class="upload-manager noprint" aria-labelledby="uploadManagerTitle">
+    <div class="manager-heading">
+      <div><p class="eyebrow">DATA MANAGEMENT</p><h2 id="uploadManagerTitle">Uploaded reports</h2></div>
+      <button type="button" class="button button-quiet" id="closeUploadManager" aria-label="Close uploaded reports">Close</button>
+    </div>
+    <p class="manager-note">Select reports to remove. Flights also found in another uploaded report will be kept. Deleting cannot be undone.</p>
+    <label class="select-all-row"><input type="checkbox" id="selectAllUploads"> Select all reports</label>
+    <div id="uploadList" class="upload-list"></div>
+    <p id="uploadListEmpty" class="hint hidden">No uploaded reports to manage.</p>
+    <div class="manager-actions">
+      <span id="selectedUploadCount">0 selected</span>
+      <button type="button" class="button button-danger" id="deleteUploads" disabled>Delete selected reports</button>
+    </div>
+  </dialog>
+
+  <section id="report" class="hidden">
+    <div class="print-header">
+      <h1>Fuel Analysis Dashboard</h1>
+      <p id="printContext"></p>
+    </div>
+    <section class="card filter-card noprint">
+      <div class="filter-title"><p class="eyebrow">REPORT VIEW</p><h2>Explore performance</h2></div>
+      <div class="filter-controls">
+        <label>Aircraft <select id="ac"></select></label>
+        <label>Reporting month <select id="month"></select></label>
+        <label>Minimum flights per crew <input type="number" id="minFlights" value="5" min="1"></label>
+        <button class="button button-secondary print-button noprint" onclick="window.print()">Export analysis to PDF</button>
+        <button class="button button-secondary download-html noprint" id="downloadHtml">Download view-only HTML</button>
+      </div>
+      <p class="metric-note">Fuel saved % = total fuel saved ÷ total planned burn. A negative value means actual burn exceeded the flight plan.</p>
+    </section>
+
+    <div class="section-heading overview-heading">
+      <div><p class="eyebrow">AT A GLANCE</p><h2>Monthly overview</h2></div>
+      <span class="section-caption">Selected aircraft · selected month</span>
+    </div>
+    <section class="kpis" id="kpis" aria-label="Monthly performance metrics"></section>
+    <div class="grid bestgrid" id="bestCards"></div>
+
+    <div class="section-heading block-heading">
+      <div><p class="eyebrow">FUEL EFFICIENCY</p><h2>Trends over time</h2></div>
+      <span class="section-caption">Weighted by planned fuel burn</span>
+    </div>
+    <div class="grid trend-grid">
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Weekly fuel saved</h3><p>Chart: latest 5 · Table: all weeks, 12 rows at a time · ISO weeks</p></div><span class="chart-badge">WEEKLY</span></div>
+        <div class="chartbox"><canvas id="chWeek" aria-label="Weekly fuel saved trend"></canvas></div>
+        <div class="scroll table-wrap" id="tblWeek"></div>
+      </section>
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Monthly fuel saved</h3><p>Monthly savings with a linear trendline</p></div><span class="chart-badge">MONTHLY</span></div>
+        <div class="chartbox"><canvas id="chMonth" aria-label="Monthly fuel saved comparison"></canvas></div>
+        <div class="scroll table-wrap" id="tblMonth"></div>
+      </section>
+    </div>
+
+    <div class="section-heading block-heading">
+      <div><p class="eyebrow">LONG-RANGE FUEL</p><h2>Quarterly &amp; yearly analysis</h2></div>
+      <span class="section-caption">Fuel totals only · weighted by planned burn</span>
+    </div>
+    <div class="grid trend-grid">
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Quarterly planned vs actual burn</h3><p>Compare total planned and actual fuel burn in kg for each calendar quarter</p></div><span class="chart-badge">QUARTERLY</span></div>
+        <div class="chartbox"><canvas id="chQuarter" aria-label="Quarterly planned and actual fuel burn comparison in kilograms"></canvas></div>
+        <div class="scroll table-wrap" id="tblQuarter"></div>
+      </section>
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Yearly fuel breakdown</h3><p id="yearChartCaption">Latest reporting year</p></div><span class="chart-badge">YEARLY</span></div>
+        <div class="chartbox"><canvas id="chYear" aria-label="Latest year's planned and actual fuel breakdown"></canvas></div>
+        <div class="scroll table-wrap" id="tblYear"></div>
+      </section>
+    </div>
+
+    <div class="section-heading block-heading">
+      <div><p class="eyebrow">CREW PERFORMANCE</p><h2>Fuel savings by crew</h2></div>
+      <span class="section-caption">Ranked for the selected month</span>
+    </div>
+    <div class="grid">
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Captain ranking</h3><p>Fuel saved % · minimum flight threshold applied</p></div><span class="chart-badge">CAPTAINS</span></div>
+        <div class="chartbox"><canvas id="chCapt" aria-label="Captain fuel savings ranking"></canvas></div>
+        <div class="scroll table-wrap" id="tblCapt"></div>
+      </section>
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Co-pilot ranking</h3><p>Fuel saved % · minimum flight threshold applied</p></div><span class="chart-badge">CO-PILOTS</span></div>
+        <div class="chartbox"><canvas id="chFo" aria-label="Co-pilot fuel savings ranking"></canvas></div>
+        <div class="scroll table-wrap" id="tblFo"></div>
+      </section>
+    </div>
+
+    <section class="card table-card">
+      <div class="card-heading"><div><h3>Monthly crew leaders</h3><p>Top captain and co-pilot in each month, using the current flight threshold</p></div><span class="chart-badge">HISTORY</span></div>
+      <div class="scroll table-wrap" id="tblBest"></div>
+    </section>
+
+    <div class="section-heading block-heading">
+      <div><p class="eyebrow">ON-TIME PERFORMANCE</p><h2>Delay patterns</h2></div>
+      <span class="section-caption">Delay reason frequency for the selected month</span>
+    </div>
+    <div class="grid">
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Departure delays</h3><p>Most frequently reported departure reasons</p></div><span class="chart-badge">DEPARTURE</span></div>
+        <p class="hint" id="sumDep"></p><div class="chartbox"><canvas id="chDep" aria-label="Departure delay reasons"></canvas></div>
+        <div class="scroll table-wrap" id="tblDep"></div>
+      </section>
+      <section class="card chart-card">
+        <div class="card-heading"><div><h3>Arrival delays</h3><p>Most frequently reported arrival reasons</p></div><span class="chart-badge">ARRIVAL</span></div>
+        <p class="hint" id="sumArr"></p><div class="chartbox"><canvas id="chArr" aria-label="Arrival delay reasons"></canvas></div>
+        <div class="scroll table-wrap" id="tblArr"></div>
+      </section>
+    </div>
+
+    <section class="card table-card">
+      <div class="card-heading"><div><h3>Flights over flight plan</h3><p>Flights with the largest excess fuel burn in the selected month</p></div><span class="chart-badge">REVIEW</span></div>
+      <div class="scroll table-wrap" id="tblOver"></div>
+    </section>
+  </section>
+  <footer class="page-footer">Fuel insights <span>·</span> Your data remains on this device</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
