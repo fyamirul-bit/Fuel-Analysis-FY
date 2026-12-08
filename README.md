@@ -30,7 +30,7 @@ The weekly chart shows the ten latest available Monday-to-Sunday weeks; the tabl
 
 Use **Export analysis to PDF** to open the browser print dialog with the analysis only; choose **Save as PDF** (or the device's equivalent). The PDF includes the charts and full tables, but not the upload controls or filters.
 
-Use **Manage uploaded reports** to remove individual imported files. Flights duplicated in another retained report stay in the dashboard. Data stored before upload tracking was added is grouped as “Previously stored flights (source unknown)”.
+Use **Manage uploaded reports** to see the total number of unique stored flights and remove individual imported files. Flights duplicated in another retained report stay in the dashboard. Stored flights without a matching upload record are grouped as “Previously stored flights (source unknown)” so they remain visible and manageable.
 
 The dashboard also keeps a best-effort cache in the current browser; Supabase remains the shared source of truth. If browser storage is full, shared changes can still save, and the dashboard displays a cache warning. Use **Download view-only HTML** to create a self-contained dashboard copy recipients can filter by aircraft and month but cannot edit through the UI. The downloaded file embeds flight data; share it only with intended recipients. Do not commit CSV/XLSX files (blocked by `.gitignore`).
 

@@ -113,6 +113,32 @@ function loadStore() {
     });
   });
 }
+function reconcileFlightSources() {
+  const knownIds = new Set(sources.map(source => source.id));
+  const needsFallback = all.some(record => !Array.isArray(record.sources) || !record.sources.length || record.sources.some(id => !knownIds.has(id)));
+  if (!needsFallback) return false;
+
+  let fallback = sources.find(source => source.legacy);
+  if (!fallback) {
+    fallback = {id:'legacy-untracked', name:'Previously stored flights (source unknown)', importedAt:null, legacy:true};
+    sources.unshift(fallback);
+  }
+  knownIds.add(fallback.id);
+
+  all.forEach(record => {
+    const originalIds = Array.isArray(record.sources) ? record.sources : [];
+    const validIds = [...new Set(originalIds.filter(id => knownIds.has(id)))];
+    const hasMissingSource = !originalIds.length || originalIds.some(id => !knownIds.has(id));
+    if (hasMissingSource && !validIds.includes(fallback.id)) validIds.push(fallback.id);
+    record.sources = [...new Set(validIds)];
+    record.sourceRows = record.sourceRows || {};
+    record.sources.forEach(id => {
+      if (!record.sourceRows[id]) record.sourceRows[id] = flightSnapshot(record);
+    });
+  });
+  storeMigrated = true;
+  return true;
+}
 function reportLocalCacheFailure(error) {
   localCacheAvailable = false;
   localCacheWarning = true;
@@ -333,8 +359,13 @@ async function loadTeamCloudData() {
     sources = sourceRows.map(row => row.data);
     storeMigrated = false;
     preserveLocalCache = false;
+    const sourcesReconciled = reconcileFlightSources();
     saveLocalStore();
     cloudReady = true;
+    if (sourcesReconciled && canWriteData && !(await saveStore())) {
+      cloudReady = false;
+      throw new Error('Could not link all stored flight data to the report manager.');
+    }
     refresh('');
   }
 
@@ -651,6 +682,7 @@ function renderUploadList() {
   const counts = new Map(sources.map(source => [source.id, 0]));
   all.forEach(r => (r.sources || []).forEach(id => counts.set(id, (counts.get(id) || 0) + 1)));
   const ordered = sources.slice().sort((a, b) => (b.importedAt || '').localeCompare(a.importedAt || ''));
+  $('uploadDataSummary').textContent = `Showing ${ordered.length.toLocaleString()} reports and ${all.length.toLocaleString()} unique flight records stored in the shared dashboard.`;
   $('uploadList').innerHTML = ordered.map(source => {
     const when = source.importedAt ? new Date(source.importedAt).toLocaleString() : 'Original upload date unavailable';
     const note = source.legacy ? 'Older records; original file is unknown' : when;

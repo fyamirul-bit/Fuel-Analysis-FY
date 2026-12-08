@@ -7,7 +7,7 @@
 <title>Fuel Analysis Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=20261208-delete-batch-fix">
+<link rel="stylesheet" href="style.css?v=20261208-show-all-stored-data">
 </head>
 <body>
 <header class="topbar">
@@ -111,6 +111,7 @@
       <button type="button" class="button button-quiet" id="closeUploadManager" aria-label="Close uploaded reports">Close</button>
     </div>
     <p class="manager-note">Select reports to remove. Flights also found in another uploaded report will be kept. Deleting cannot be undone.</p>
+    <p id="uploadDataSummary" class="manager-note upload-data-summary" role="status"></p>
     <label class="select-all-row"><input type="checkbox" id="selectAllUploads"> Select all reports</label>
     <div id="uploadList" class="upload-list"></div>
     <p id="uploadListEmpty" class="hint hidden">No uploaded reports to manage.</p>
@@ -228,7 +229,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="firebase-config.js"></script>
-<script src="supabase-config.js?v=20261208-delete-batch-fix"></script>
-<script src="app.js?v=20261208-delete-batch-fix"></script>
+<script src="supabase-config.js?v=20261208-show-all-stored-data"></script>
+<script src="app.js?v=20261208-show-all-stored-data"></script>
 </body>
 </html>
