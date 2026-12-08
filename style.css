@@ -61,6 +61,24 @@ h1 { margin-bottom: 9px; color: #fff; font-size: clamp(31px, 4vw, 43px); line-he
 .button:disabled { cursor: not-allowed; opacity: .48; transform: none; }
 .upload-manager { width: min(560px, calc(100vw - 28px)); max-height: min(80vh, 680px); padding: 22px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 70px rgba(72, 38, 18, .25); }
 .upload-manager::backdrop { background: rgba(57, 34, 20, .55); backdrop-filter: blur(2px); }
+.upload-result { width: min(500px, calc(100vw - 28px)); }
+.upload-result-heading { display: flex; align-items: center; gap: 13px; }
+.upload-result-heading h2 { margin: 0; font-size: 21px; }
+.upload-result-heading .eyebrow { margin-bottom: 5px; }
+.upload-result-icon { width: 42px; height: 42px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #e7f6ec; color: #267444; font-size: 22px; font-weight: 800; }
+.upload-result.processing .upload-result-icon { border: 3px solid #f0d7c5; border-top-color: var(--accent); background: transparent; color: transparent; animation: upload-spin .8s linear infinite; }
+.upload-result.has-issues .upload-result-icon { background: #fff0dc; color: #a45a12; }
+.upload-result.failed .upload-result-icon { background: #fbe9e7; color: #b9433b; }
+.upload-result-message { margin: 17px 0 14px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.upload-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.upload-summary-item { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fffaf6; }
+.upload-summary-item strong, .upload-summary-item span { display: block; }
+.upload-summary-item strong { color: var(--accent-dark); font-size: 19px; }
+.upload-summary-item span { margin-top: 3px; color: var(--muted); font-size: 10px; }
+.upload-issues { margin-top: 15px; padding: 12px; border: 1px solid #f0c9a9; border-radius: 10px; background: #fff8f0; }
+.upload-issues h3 { margin: 0 0 7px; color: #78431f; font-size: 12px; }
+.upload-issues ul { display: grid; gap: 5px; margin: 0; padding-left: 18px; color: #705d50; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.upload-result-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
 .manager-heading, .manager-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .manager-heading h2 { margin: 0; font-size: 20px; }
 .manager-heading .eyebrow { margin-bottom: 5px; }
@@ -87,6 +105,9 @@ h1 { margin-bottom: 9px; color: #fff; font-size: clamp(31px, 4vw, 43px); line-he
 .upload-item small { margin-top: 4px; color: var(--muted); font-size: 10px; }
 .manager-actions { margin-top: 15px; color: var(--muted); font-size: 11px; }
 .status-message { margin: 16px 0 0; color: var(--accent-dark); font-size: 12px; font-weight: 600; }
+.status-message.is-loading { display: flex; align-items: center; gap: 9px; color: var(--muted); }
+.status-message.is-loading:before { content: ""; width: 14px; height: 14px; flex: 0 0 auto; border: 2px solid #f0d7c5; border-top-color: var(--accent); border-radius: 50%; animation: upload-spin .8s linear infinite; }
+@keyframes upload-spin { to { transform: rotate(360deg); } }
 .data-note { margin-top: 10px; color: var(--muted); font-size: 11px; line-height: 1.6; }
 .data-note summary { width: fit-content; color: #79685f; cursor: pointer; font-weight: 600; }
 .data-note p { max-width: 900px; margin: 8px 0 0; }
@@ -176,6 +197,7 @@ tr.best td { background: #fff0e3; color: var(--accent-dark); font-weight: 700; }
   .upload-row { align-items: stretch; }
   .file-picker { width: 100%; }
   .upload-row .button { flex: 1; }
+  .upload-summary { grid-template-columns: 1fr 1fr; }
   .filter-controls { display: grid; grid-template-columns: 1fr 1fr; }
   .filter-controls label, .filter-controls select, .filter-controls input { width: 100%; min-width: 0; }
   .filter-controls label:nth-child(3) { grid-column: 1 / 2; }

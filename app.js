@@ -482,41 +482,137 @@ function parseRows(json) {
   return {out, skipped};
 }
 
+function showOperationProgress({eyebrow, title, message}) {
+  const dialog = $('uploadResult');
+  dialog.dataset.busy = 'true';
+  dialog.classList.remove('failed', 'has-issues');
+  dialog.classList.add('processing');
+  dialog.setAttribute('aria-busy', 'true');
+  $('uploadResultIcon').textContent = '';
+  $('uploadResultEyebrow').textContent = eyebrow;
+  $('uploadResultTitle').textContent = title;
+  $('uploadResultMessage').textContent = message;
+  $('uploadResultSummary').classList.add('hidden');
+  $('uploadResultIssueSection').classList.add('hidden');
+  $('closeUploadResult').classList.add('hidden');
+  if (!dialog.open) dialog.showModal();
+}
+
+function updateOperationProgress(message) {
+  $('uploadResultMessage').textContent = message;
+}
+
+function showOperationResult({success, partial = false, eyebrow, title, message, summary, issues = []}) {
+  const dialog = $('uploadResult');
+  const hasIssues = issues.length > 0;
+  dialog.dataset.busy = 'false';
+  dialog.classList.remove('processing');
+  dialog.setAttribute('aria-busy', 'false');
+  dialog.classList.toggle('failed', !success);
+  dialog.classList.toggle('has-issues', success && (partial || hasIssues));
+  $('uploadResultIcon').textContent = success ? (partial || hasIssues ? '!' : '✓') : '×';
+  $('uploadResultEyebrow').textContent = eyebrow;
+  $('uploadResultTitle').textContent = title;
+  $('uploadResultMessage').textContent = message;
+  $('uploadResultSummary').innerHTML = summary.map(([label, count]) =>
+    `<div class="upload-summary-item"><strong>${Number(count).toLocaleString()}</strong><span>${label}</span></div>`
+  ).join('');
+  $('uploadResultIssues').innerHTML = issues.map(issue => `<li>${esc(issue)}</li>`).join('');
+  $('uploadResultSummary').classList.toggle('hidden', !summary.length);
+  $('uploadResultIssueSection').classList.toggle('hidden', !hasIssues);
+  $('closeUploadResult').classList.remove('hidden');
+  if (!dialog.open) dialog.showModal();
+}
+
 if (!reportOnly) {
 $('file').addEventListener('change', async e => {
   if (!canWriteData) { e.target.value = ''; return; }
   const files = [...e.target.files]; if (!files.length) return;
   const previousAll = JSON.parse(JSON.stringify(all)), previousSources = sources.slice();
-  let added = 0, dup = 0, skipped = 0, upd = 0;
+  let added = 0, dup = 0, skipped = 0, upd = 0, importedFiles = 0;
+  const issues = [];
   const idx = new Map(all.map(r => [keyOf(r), r]));
-  for (const f of files) {
-    try {
-      const buf = await f.arrayBuffer();
-      const wb = XLSX.read(buf, {type:'array', cellDates:true, raw:/\.csv$/i.test(f.name)});
-      const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:null, raw:/\.csv$/i.test(f.name)});
-      const {out, skipped:s} = parseRows(json); skipped += s;
-      if (!out.length) continue;
-      const source = {id:'upload-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9), name:f.name, importedAt:new Date().toISOString()};
-      sources.push(source);
-      out.forEach(r => {
-        const k = keyOf(r), old = idx.get(k);
-        if (old) {
-          dup++;
-          old.sources = Array.isArray(old.sources) ? old.sources : [];
-          if (!old.sources.includes(source.id)) old.sources.push(source.id);
-          old.sourceRows = old.sourceRows || {};
-          old.sourceRows[source.id] = flightSnapshot(r);
-          if ((r.dep || r.arr) && (old.dep !== r.dep || old.arr !== r.arr)) { old.dep = r.dep; old.arr = r.arr; upd++; }
-        } else {
-          const record = {...r, sources:[source.id], sourceRows:{[source.id]:flightSnapshot(r)}};
-          idx.set(k, record); all.push(record); added++;
+  const fileInput = e.target;
+  fileInput.disabled = true;
+  $('status').classList.add('is-loading');
+  $('status').textContent = `Reading and saving ${files.length} report${files.length === 1 ? '' : 's'}...`;
+  showOperationProgress({
+    eyebrow:'UPLOAD IN PROGRESS',
+    title:'Uploading reports...',
+    message:`Preparing ${files.length} report${files.length === 1 ? '' : 's'} for import.`
+  });
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      updateOperationProgress(`Reading report ${i + 1} of ${files.length}: ${f.name}`);
+      try {
+        const buf = await f.arrayBuffer();
+        const isCsv = /\.csv$/i.test(f.name);
+        const wb = XLSX.read(buf, {type:'array', cellDates:true, raw:isCsv});
+        if (!wb.SheetNames.length) throw new Error('The file has no worksheet to read.');
+        const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:null, raw:isCsv});
+        const {out, skipped:fileSkipped} = parseRows(json);
+        skipped += fileSkipped;
+        if (!out.length) {
+          issues.push(`${f.name}: no valid flight rows found${fileSkipped ? ` (${fileSkipped} unreadable row${fileSkipped === 1 ? '' : 's'}).` : '.'}`);
+          continue;
         }
+        const source = {id:'upload-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9), name:f.name, importedAt:new Date().toISOString()};
+        sources.push(source);
+        importedFiles++;
+        out.forEach(r => {
+          const k = keyOf(r), old = idx.get(k);
+          if (old) {
+            dup++;
+            old.sources = Array.isArray(old.sources) ? old.sources : [];
+            if (!old.sources.includes(source.id)) old.sources.push(source.id);
+            old.sourceRows = old.sourceRows || {};
+            old.sourceRows[source.id] = flightSnapshot(r);
+            if ((r.dep || r.arr) && (old.dep !== r.dep || old.arr !== r.arr)) { old.dep = r.dep; old.arr = r.arr; upd++; }
+          } else {
+            const record = {...r, sources:[source.id], sourceRows:{[source.id]:flightSnapshot(r)}};
+            idx.set(k, record); all.push(record); added++;
+          }
+        });
+      } catch (err) {
+        issues.push(`${f.name}: ${err.message}`);
+      }
+    }
+    updateOperationProgress('Saving the imported data to the shared dashboard...');
+    if (!(await saveStore())) {
+      all = previousAll; sources = previousSources; refresh('');
+      showOperationResult({
+        success:false,
+        eyebrow:'UPLOAD NOT COMPLETED',
+        title:'No report data was saved',
+        message:'The imported changes could not be saved. Check the Firebase notification and try again.',
+        summary:[['Reports imported', 0], ['Unreadable rows skipped', skipped]],
+        issues:issues.concat('The changes were not saved to the shared database.')
       });
-    } catch (err) { alert('Could not read ' + f.name + ': ' + err.message); }
+      return;
+    }
+    refresh('Added ' + added + ' flights' + (dup ? ', ' + dup + ' already stored' : '') + (upd ? ' (delay reasons updated on ' + upd + ')' : '') + (skipped ? ', skipped ' + skipped + ' unreadable rows' : '') + '. ');
+    const successful = importedFiles > 0;
+    showOperationResult({
+      success:successful,
+      partial:issues.length > 0,
+      eyebrow:successful ? (issues.length ? 'UPLOAD FINISHED WITH ISSUES' : 'UPLOAD COMPLETE') : 'UPLOAD NOT COMPLETED',
+      title:successful ? (issues.length ? 'Upload finished with some issues' : 'Upload successful') : 'No report data was imported',
+      message:successful
+        ? (issues.length ? 'Valid report data was saved. Check the notes below for files or rows that could not be imported.' : 'Your report data has been saved to the shared dashboard.')
+        : 'No valid flight rows were found, so no reports were added.',
+      summary:[['Reports imported', importedFiles], ['New flights added', added], ['Already in dashboard', dup], ['Unreadable rows skipped', skipped], ['Delay details updated', upd]],
+      issues
+    });
+  } finally {
+    fileInput.disabled = false;
+    fileInput.value = '';
+    $('status').classList.remove('is-loading');
   }
-  if (!(await saveStore())) { all = previousAll; sources = previousSources; e.target.value = ''; refresh(''); return; }
-  e.target.value = '';
-  refresh('Added ' + added + ' flights' + (dup ? ', ' + dup + ' already stored' : '') + (upd ? ' (delay reasons updated on ' + upd + ')' : '') + (skipped ? ', skipped ' + skipped + ' unreadable rows' : '') + '. ');
+});
+$('closeUploadResult').addEventListener('click', () => $('uploadResult').close());
+$('uploadResult').addEventListener('cancel', event => {
+  if ($('uploadResult').dataset.busy === 'true') event.preventDefault();
 });
 function renderUploadList() {
   const counts = new Map(sources.map(source => [source.id, 0]));
@@ -548,6 +644,12 @@ async function deleteSelectedUploads() {
   const count = selected.size;
   if (!confirm(`Delete ${count} selected report${count === 1 ? '' : 's'}? Flights only found in those reports will be removed. Flights also found in other reports will be kept. This cannot be undone.`)) return;
   const previousAll = JSON.parse(JSON.stringify(all)), previousSources = sources.slice();
+  $('uploadManager').close();
+  showOperationProgress({
+    eyebrow:'DELETION IN PROGRESS',
+    title:'Deleting reports...',
+    message:`Removing ${count} selected report${count === 1 ? '' : 's'} from the shared dashboard.`
+  });
   const sourceById = new Map(sources.map(source => [source.id, source]));
   sources = sources.filter(source => !selected.has(source.id));
   all = all.flatMap(record => {
@@ -571,9 +673,26 @@ async function deleteSelectedUploads() {
     record.sources = remaining;
     return [record];
   });
-  if (!(await saveStore())) { all = previousAll; sources = previousSources; renderUploadList(); return; }
-  $('uploadManager').close();
+  if (!(await saveStore())) {
+    all = previousAll; sources = previousSources; renderUploadList(); refresh('');
+    showOperationResult({
+      success:false,
+      eyebrow:'DELETION NOT COMPLETED',
+      title:'Reports were not deleted',
+      message:'The changes could not be saved. Check the Firebase notification and try again.',
+      summary:[['Reports selected', count]],
+      issues:['No report data was removed from the shared database.']
+    });
+    return;
+  }
   refresh('Removed ' + count + ' report' + (count === 1 ? '' : 's') + '. ');
+  showOperationResult({
+    success:true,
+    eyebrow:'DELETION COMPLETE',
+    title:'Reports deleted',
+    message:'The selected reports were removed. Flights also included in another report were kept.',
+    summary:[['Reports deleted', count], ['Flights removed', previousAll.length - all.length], ['Flights remaining', all.length]]
+  });
 }
 
 $('manageUploads').addEventListener('click', () => { renderUploadList(); $('uploadManager').showModal(); });
@@ -589,9 +708,32 @@ $('clear').addEventListener('click', async () => {
   if (!canWriteData) return;
   if (!confirm('Remove all flight data from the shared team database? This cannot be undone.')) return;
   const previousAll = all, previousSources = sources;
+  showOperationProgress({
+    eyebrow:'CLEARING DATA',
+    title:'Clearing shared data...',
+    message:'Removing all flights and uploaded report records from the shared dashboard.'
+  });
   all = []; sources = [];
-  if (!(await saveStore())) { all = previousAll; sources = previousSources; }
+  if (!(await saveStore())) {
+    all = previousAll; sources = previousSources; refresh('');
+    showOperationResult({
+      success:false,
+      eyebrow:'CLEAR NOT COMPLETED',
+      title:'Shared data was not cleared',
+      message:'The changes could not be saved. Check the Firebase notification and try again.',
+      summary:[['Flights retained', all.length], ['Reports retained', sources.length]],
+      issues:['No shared data was removed.']
+    });
+    return;
+  }
   refresh('');
+  showOperationResult({
+    success:true,
+    eyebrow:'CLEAR COMPLETE',
+    title:'Shared data cleared',
+    message:'All flight data and uploaded report records have been removed from the shared dashboard.',
+    summary:[['Flights removed', previousAll.length], ['Reports removed', previousSources.length]]
+  });
 });
 $('export').addEventListener('click', () => {
   if (!all.length) return;

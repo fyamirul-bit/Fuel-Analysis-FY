@@ -86,6 +86,25 @@
     </details>
   </section>
 
+  <dialog id="uploadResult" class="upload-manager upload-result noprint" aria-labelledby="uploadResultTitle" aria-describedby="uploadResultMessage">
+    <div class="upload-result-heading">
+      <span class="upload-result-icon" id="uploadResultIcon" aria-hidden="true">✓</span>
+      <div>
+        <p class="eyebrow" id="uploadResultEyebrow">UPLOAD COMPLETE</p>
+        <h2 id="uploadResultTitle">Upload successful</h2>
+      </div>
+    </div>
+    <p class="upload-result-message" id="uploadResultMessage"></p>
+    <div class="upload-summary" id="uploadResultSummary"></div>
+    <div class="upload-issues hidden" id="uploadResultIssueSection">
+      <h3>Needs your attention</h3>
+      <ul id="uploadResultIssues"></ul>
+    </div>
+    <div class="upload-result-actions">
+      <button type="button" class="button button-secondary" id="closeUploadResult">Done</button>
+    </div>
+  </dialog>
+
   <dialog id="uploadManager" class="upload-manager noprint" aria-labelledby="uploadManagerTitle">
     <div class="manager-heading">
       <div><p class="eyebrow">DATA MANAGEMENT</p><h2 id="uploadManagerTitle">Uploaded reports</h2></div>
