@@ -7,13 +7,14 @@
 <title>Fuel Analysis Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=20261208-show-all-stored-data">
+<link rel="stylesheet" href="style.css?v=20261208-manual-sync">
 </head>
 <body>
 <header class="topbar">
   <div class="brand"><span class="brand-mark">F</span><span>Flight operations <strong>Fuel insights</strong></span></div>
   <div class="topbar-actions">
     <span class="topbar-note"><span class="status-dot"></span> Shared team database</span>
+    <button class="button button-quiet topbar-sync hidden" id="syncData" type="button" aria-label="Sync shared dashboard data" title="Sync shared dashboard data"><span aria-hidden="true">↻</span> Sync</button>
     <button class="button button-quiet topbar-signout hidden" id="signOut">Sign out</button>
   </div>
 </header>
@@ -229,7 +230,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="firebase-config.js"></script>
-<script src="supabase-config.js?v=20261208-show-all-stored-data"></script>
-<script src="app.js?v=20261208-show-all-stored-data"></script>
+<script src="supabase-config.js?v=20261208-manual-sync"></script>
+<script src="app.js?v=20261208-manual-sync"></script>
 </body>
 </html>

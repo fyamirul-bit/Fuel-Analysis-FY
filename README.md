@@ -32,7 +32,7 @@ Use **Export analysis to PDF** to open the browser print dialog with the analysi
 
 Use **Manage uploaded reports** to see the total number of unique stored flights and remove individual imported files. Flights duplicated in another retained report stay in the dashboard. Stored flights without a matching upload record are grouped as “Previously stored flights (source unknown)” so they remain visible and manageable.
 
-The dashboard also keeps a best-effort cache in the current browser; Supabase remains the shared source of truth. If browser storage is full, shared changes can still save, and the dashboard displays a cache warning. Use **Download view-only HTML** to create a self-contained dashboard copy recipients can filter by aircraft and month but cannot edit through the UI. The downloaded file embeds flight data; share it only with intended recipients. Do not commit CSV/XLSX files (blocked by `.gitignore`).
+The dashboard also keeps a best-effort cache in the current browser; Supabase remains the shared source of truth. If browser storage is full, shared changes can still save, and the dashboard displays a cache warning. Use **Sync** in the header to reload the latest shared data without refreshing the page. Use **Download view-only HTML** to create a self-contained dashboard copy recipients can filter by aircraft and month but cannot edit through the UI. The downloaded file embeds flight data; share it only with intended recipients. Do not commit CSV/XLSX files (blocked by `.gitignore`).
 
 ## Project files
 

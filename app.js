@@ -11,6 +11,7 @@ let cloudAuth = null;
 let supabaseDb = null;
 let cloudReady = false;
 let canWriteData = false;
+let cloudRefreshInProgress = false;
 let preserveLocalCache = false;
 let localCacheAvailable = true;
 let localCacheWarning = false;
@@ -288,6 +289,7 @@ function showAuthState(ready, message) {
   $('firebaseGate').classList.toggle('hidden', ready);
   $('uploadCard').classList.toggle('hidden', !ready);
   $('signOut').classList.toggle('hidden', !(cloudAuth && cloudAuth.currentUser));
+  $('syncData').classList.toggle('hidden', !ready);
   $('resendVerification').classList.toggle('hidden', !(cloudAuth && cloudAuth.currentUser && !cloudAuth.currentUser.emailVerified));
   $('authStatus').textContent = message;
 }
@@ -369,6 +371,15 @@ async function loadTeamCloudData() {
     refresh('');
   }
 
+  subscribeToCloudUpdates();
+  document.querySelectorAll('.admin-only').forEach(element => element.classList.toggle('hidden', !canWriteData));
+  $('readOnlyNotice').classList.toggle('hidden', canWriteData);
+  $('uploadHeading').textContent = canWriteData ? 'Bring your flight data' : 'View shared flight data';
+  showAuthState(true, 'Signed in as ' + (cloudAuth.currentUser.email || 'email account') + (canWriteData ? ' · administrator access.' : ' · read-only access.'));
+  refresh('');
+}
+
+function subscribeToCloudUpdates() {
   const channel = supabaseDb.channel('fuel-analysis-team')
     .on('postgres_changes', {event:'*', schema:'public', table:'fuel_flights'}, payload => setSupabaseSnapshot('flights', payload))
     .on('postgres_changes', {event:'*', schema:'public', table:'fuel_sources'}, payload => setSupabaseSnapshot('sources', payload))
@@ -376,11 +387,70 @@ async function loadTeamCloudData() {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.error('Supabase live updates are unavailable:', status);
     });
   unsubscribeCloud = [() => { supabaseDb.removeChannel(channel); }];
-  document.querySelectorAll('.admin-only').forEach(element => element.classList.toggle('hidden', !canWriteData));
-  $('readOnlyNotice').classList.toggle('hidden', canWriteData);
-  $('uploadHeading').textContent = canWriteData ? 'Bring your flight data' : 'View shared flight data';
-  showAuthState(true, 'Signed in as ' + (cloudAuth.currentUser.email || 'email account') + (canWriteData ? ' · administrator access.' : ' · read-only access.'));
-  refresh('');
+}
+
+async function syncSharedData() {
+  if (cloudRefreshInProgress || !cloudReady || !cloudAuth.currentUser || !cloudAuth.currentUser.emailVerified) return;
+  cloudRefreshInProgress = true;
+  const button = $('syncData');
+  const status = $('status');
+  const controls = [...document.querySelectorAll('#uploadCard button, #uploadCard input')];
+  const originalDisabled = controls.map(control => control.disabled);
+  const previous = {all, sources, cloudFlightDocs, cloudSourceDocs, canWriteData, preserveLocalCache};
+  button.disabled = true;
+  button.innerHTML = '<span aria-hidden="true">↻</span> Syncing';
+  button.setAttribute('aria-busy', 'true');
+  status.classList.remove('sync-error');
+  status.classList.add('is-loading');
+  status.textContent = 'Syncing shared flight data...';
+  controls.forEach(control => { control.disabled = true; });
+  unsubscribeCloud.forEach(unsubscribe => unsubscribe());
+  unsubscribeCloud = [];
+
+  try {
+    await cloudAuth.currentUser.getIdToken();
+    const [flightRows, sourceRows, adminResult] = await Promise.all([
+      loadSupabaseRows('fuel_flights'),
+      loadSupabaseRows('fuel_sources'),
+      supabaseDb.rpc('is_fuel_admin')
+    ]);
+    if (adminResult.error) throw new Error('Could not check administrator access: ' + adminResult.error.message);
+
+    all = flightRows.map(row => row.data);
+    sources = sourceRows.map(row => row.data);
+    canWriteData = adminResult.data === true;
+    preserveLocalCache = false;
+    cloudFlightDocs = new Map(flightRows.map(row => [row.id, {data:row.data, json:stableJson(row.data)}]));
+    cloudSourceDocs = new Map(sourceRows.map(row => [row.id, {data:row.data, json:stableJson(row.data)}]));
+    const sourcesReconciled = reconcileFlightSources();
+    if (sourcesReconciled && canWriteData) await syncCloudStore();
+
+    saveLocalStore();
+    document.querySelectorAll('.admin-only').forEach(element => element.classList.toggle('hidden', !canWriteData));
+    $('readOnlyNotice').classList.toggle('hidden', canWriteData);
+    $('uploadHeading').textContent = canWriteData ? 'Bring your flight data' : 'View shared flight data';
+    subscribeToCloudUpdates();
+    refresh('Shared data synced. ');
+    if (!all.length) $('status').textContent = 'Shared data synced. No flight data is currently stored.';
+  } catch (error) {
+    all = previous.all;
+    sources = previous.sources;
+    cloudFlightDocs = previous.cloudFlightDocs;
+    cloudSourceDocs = previous.cloudSourceDocs;
+    canWriteData = previous.canWriteData;
+    preserveLocalCache = previous.preserveLocalCache;
+    refresh('Sync failed: ' + error.message + '. ');
+    status.classList.add('sync-error');
+    if (!all.length) status.textContent = 'Sync failed: ' + error.message + '. Existing dashboard data is unchanged.';
+    if (cloudAuth.currentUser && cloudAuth.currentUser.emailVerified) subscribeToCloudUpdates();
+  } finally {
+    cloudRefreshInProgress = false;
+    status.classList.remove('is-loading');
+    button.disabled = false;
+    button.innerHTML = '<span aria-hidden="true">↻</span> Sync';
+    button.removeAttribute('aria-busy');
+    controls.forEach((control, index) => { control.disabled = originalDisabled[index]; });
+  }
 }
 
 function authErrorMessage(error) {
@@ -589,6 +659,7 @@ function showOperationResult({success, partial = false, eyebrow, title, message,
 }
 
 if (!reportOnly) {
+$('syncData').addEventListener('click', syncSharedData);
 $('file').addEventListener('change', async e => {
   if (!canWriteData) { e.target.value = ''; return; }
   const files = [...e.target.files]; if (!files.length) return;
@@ -830,6 +901,7 @@ $('downloadHtml').addEventListener('click', async () => {
     const copyHead = copy.querySelector('head');
     const copyBody = copy.querySelector('body');
     copyBody.classList.add('report-only');
+    copy.querySelectorAll('#syncData, #signOut').forEach(el => el.remove());
     copy.querySelector('.upload-card').remove();
     copy.querySelector('#uploadManager').remove();
     copy.querySelector('.topbar-note').textContent = 'VIEW-ONLY REPORT · ' + new Date().toLocaleDateString('en-GB');
