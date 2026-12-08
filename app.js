@@ -11,6 +11,8 @@ let supabaseDb = null;
 let cloudReady = false;
 let canWriteData = false;
 let preserveLocalCache = false;
+let localCacheAvailable = true;
+let localCacheWarning = false;
 let cloudSyncInProgress = false;
 let cloudSyncQueue = Promise.resolve();
 let cloudFlightDocs = new Map();
@@ -110,8 +112,15 @@ function loadStore() {
     });
   });
 }
+function reportLocalCacheFailure(error) {
+  localCacheAvailable = false;
+  localCacheWarning = true;
+  console.warn('Shared Supabase data is unaffected, but the browser local cache could not be updated:', error);
+}
+
 function saveLocalStore() {
-  if (reportOnly) return;
+  if (reportOnly) return true;
+  if (!localCacheAvailable) return false;
   let previousFlights, previousSources, captured = false;
   try {
     previousFlights = localStorage.getItem(STORE);
@@ -127,11 +136,11 @@ function saveLocalStore() {
         if (previousSources === null) localStorage.removeItem(SOURCE_STORE); else localStorage.setItem(SOURCE_STORE, previousSources);
         if (previousFlights === null) localStorage.removeItem(STORE); else localStorage.setItem(STORE, previousFlights);
       } catch (restoreError) {
-        alert('Could not save your data, and the previous stored data could not be fully restored: ' + restoreError.message);
+        reportLocalCacheFailure(restoreError);
         return false;
       }
     }
-    alert('Browser storage is full or blocked. Your changes were not saved. Use "Download merged CSV" to keep a copy.');
+    reportLocalCacheFailure(e);
     return false;
   }
 }
@@ -226,30 +235,15 @@ async function saveStore() {
     alert('This account has read-only access. Only the dashboard administrator can change shared data.');
     return false;
   }
-  let previousFlights, previousSources;
-  try {
-    previousFlights = localStorage.getItem(STORE);
-    previousSources = localStorage.getItem(SOURCE_STORE);
-  } catch (error) {
-    alert('Could not access the local data cache: ' + error.message);
-    return false;
-  }
-  if (!saveLocalStore()) return false;
-  if (!cloudReady) return true;
+  if (!cloudReady) return saveLocalStore();
   try {
     await syncCloudStore();
-    return true;
   } catch (error) {
-    try {
-      if (previousFlights === null) localStorage.removeItem(STORE); else localStorage.setItem(STORE, previousFlights);
-      if (previousSources === null) localStorage.removeItem(SOURCE_STORE); else localStorage.setItem(SOURCE_STORE, previousSources);
-    } catch (restoreError) {
-      alert('Cloud sync failed and the local cache could not be restored: ' + restoreError.message);
-      return false;
-    }
     alert('Could not sync changes to the shared Supabase database: ' + error.message + '. Your change was not saved locally. Check your sign-in and Supabase row-level security policies, then try again.');
     return false;
   }
+  saveLocalStore();
+  return true;
 }
 
 function setAuthView(view) {
@@ -320,7 +314,13 @@ async function loadTeamCloudData() {
     } else {
       all = [];
       sources = [];
-      preserveLocalCache = !!(localStorage.getItem(STORE) || localStorage.getItem(SOURCE_STORE));
+      try {
+        preserveLocalCache = !!(localStorage.getItem(STORE) || localStorage.getItem(SOURCE_STORE));
+      } catch (error) {
+        localCacheAvailable = false;
+        preserveLocalCache = false;
+        console.warn('Could not inspect this browser’s local cache:', error);
+      }
     }
     cloudReady = true;
     if (canWriteData && (all.length || sources.length || storeMigrated) && !(await saveStore())) {
@@ -332,7 +332,7 @@ async function loadTeamCloudData() {
     sources = sourceRows.map(row => row.data);
     storeMigrated = false;
     preserveLocalCache = false;
-    if (!saveLocalStore()) throw new Error('Could not cache the shared data in this browser.');
+    saveLocalStore();
     cloudReady = true;
     refresh('');
   }
@@ -491,7 +491,7 @@ function initializeTeamCloud() {
       }
     });
   } catch (error) {
-    showAuthState(false, 'Firebase could not start: ' + error.message);
+    showAuthState(false, 'Dashboard services could not start: ' + error.message);
   }
 }
 
@@ -617,7 +617,7 @@ $('file').addEventListener('change', async e => {
         success:false,
         eyebrow:'UPLOAD NOT COMPLETED',
         title:'No report data was saved',
-        message:'The imported changes could not be saved. Check the Firebase notification and try again.',
+        message:'The imported changes could not be saved. Check the Supabase notification and try again.',
         summary:[['Reports imported', 0], ['Unreadable rows skipped', skipped]],
         issues:issues.concat('The changes were not saved to the shared database.')
       });
@@ -711,7 +711,7 @@ async function deleteSelectedUploads() {
       success:false,
       eyebrow:'DELETION NOT COMPLETED',
       title:'Reports were not deleted',
-      message:'The changes could not be saved. Check the Firebase notification and try again.',
+      message:'The changes could not be saved. Check the Supabase notification and try again.',
       summary:[['Reports selected', count]],
       issues:['No report data was removed from the shared database.']
     });
@@ -752,7 +752,7 @@ $('clear').addEventListener('click', async () => {
       success:false,
       eyebrow:'CLEAR NOT COMPLETED',
       title:'Shared data was not cleared',
-      message:'The changes could not be saved. Check the Firebase notification and try again.',
+      message:'The changes could not be saved. Check the Supabase notification and try again.',
       summary:[['Flights retained', all.length], ['Reports retained', sources.length]],
       issues:['No shared data was removed.']
     });
@@ -841,12 +841,16 @@ $('downloadHtml').addEventListener('click', async () => {
 
 // ---------- refresh ----------
 function refresh(msg) {
-  if (!all.length) {
-    if ($('status')) $('status').textContent = 'No data loaded yet.';
+  const status = $('status');
+  const cacheMessage = localCacheWarning ? 'Browser cache is full or unavailable; Supabase remains the shared source of truth. ' : '';
+  const dates = all.length ? all.map(r => r.date).sort() : [];
+  if (status) {
+    status.classList.toggle('cache-warning', localCacheWarning);
+    status.textContent = cacheMessage + (!dates.length ? 'No data loaded yet.' : (msg || '') + 'Stored: ' + all.length.toLocaleString() + ' flights, ' + fmtDay(dates[0]) + ' to ' + fmtDay(dates[dates.length - 1]) + '.');
+  }
+  if (!dates.length) {
     $('report').classList.add('hidden'); return;
   }
-  const dates = all.map(r => r.date).sort();
-  if ($('status')) $('status').textContent = (msg || '') + 'Stored: ' + all.length.toLocaleString() + ' flights, ' + fmtDay(dates[0]) + ' to ' + fmtDay(dates[dates.length - 1]) + '.';
   const prevAc = $('ac').value, prevMonth = $('month').value;
   const acs = [...new Set(all.map(r => r.ac))].sort();
   $('ac').innerHTML = acs.map(a => `<option>${esc(a)}</option>`).join('') + (acs.length > 1 ? '<option value="*">All aircraft</option>' : '');

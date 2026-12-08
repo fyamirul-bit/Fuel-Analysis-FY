@@ -105,6 +105,7 @@ h1 { margin-bottom: 9px; color: #fff; font-size: clamp(31px, 4vw, 43px); line-he
 .upload-item small { margin-top: 4px; color: var(--muted); font-size: 10px; }
 .manager-actions { margin-top: 15px; color: var(--muted); font-size: 11px; }
 .status-message { margin: 16px 0 0; color: var(--accent-dark); font-size: 12px; font-weight: 600; }
+.status-message.cache-warning { color: #a45a12; }
 .status-message.is-loading { display: flex; align-items: center; gap: 9px; color: var(--muted); }
 .status-message.is-loading:before { content: ""; width: 14px; height: 14px; flex: 0 0 auto; border: 2px solid #f0d7c5; border-top-color: var(--accent); border-radius: 50%; animation: upload-spin .8s linear infinite; }
 @keyframes upload-spin { to { transform: rotate(360deg); } }
