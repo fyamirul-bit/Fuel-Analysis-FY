@@ -29,7 +29,7 @@ button, select, input { border-radius: 9px; }
 .topbar-sync[aria-busy="true"] span { display: inline-block; animation: upload-spin .8s linear infinite; }
 .status-dot { width: 8px; height: 8px; display: inline-block; border-radius: 50%; background: #6bd2a0; box-shadow: 0 0 0 3px rgba(107, 210, 160, .13); }
 main { width: min(1280px, 100%); margin: 0 auto; padding: 34px 30px 28px; }
-.page-intro { position: relative; overflow: hidden; display: flex; align-items: center; min-height: 205px; margin-bottom: 22px; padding: 34px 40px; border: 1px solid #603418; border-radius: 22px; background: linear-gradient(90deg, rgba(48, 30, 25, .88) 0%, rgba(48, 30, 25, .63) 43%, rgba(48, 30, 25, .12) 100%), url("assets/firefly-aircraft.png") center 53% / cover no-repeat; box-shadow: 0 16px 34px rgba(94, 52, 25, .2); }
+.page-intro { position: relative; overflow: hidden; display: flex; align-items: center; min-height: 205px; margin-bottom: 22px; padding: 34px 40px; border: 1px solid #603418; border-radius: 22px; background: linear-gradient(90deg, rgba(48, 30, 25, .88) 0%, rgba(48, 30, 25, .63) 43%, rgba(48, 30, 25, .12) 100%), url("firefly-aircraft.png") center 53% / cover no-repeat; box-shadow: 0 16px 34px rgba(94, 52, 25, .2); }
 .page-intro > div:first-child { position: relative; z-index: 1; }
 .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: 1.35px; }
 .page-intro .eyebrow { color: #ffc078; }

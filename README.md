@@ -18,7 +18,7 @@ Any verified Firebase account can read and export the shared dashboard. Only Fir
 
    Replace the placeholder with the Firebase UID. Only add trusted administrators. The client cannot add or change administrator records.
 5. `supabase-config.js` contains the Supabase Project URL and publishable key for this project. A publishable key is intended for browser code; never place a Supabase `service_role` key or database password in the site.
-6. Publish the site files to GitHub Pages. After a verified user signs in, the dashboard reads from Supabase; the configured administrator gets upload/manage controls.
+6. Publish the site files to GitHub Pages. Include `firefly-logo.png` and `firefly-aircraft.png` in the repository root alongside `index.html`; GitHub Pages paths are case-sensitive. After a verified user signs in, the dashboard reads from Supabase; the configured administrator gets upload/manage controls.
 
 The first administrator sign-in copies existing browser-cached dashboard data into Supabase if the Supabase tables are empty. If the browser cache is empty, sign in as an administrator and upload the saved merged CSV backup. Keep Firebase and its data until you verify the Supabase dashboard has the expected flights. Importing the merged CSV preserves flight records, but not the original per-upload report history.
 
@@ -42,5 +42,5 @@ The dashboard also keeps a best-effort cache in the current browser; Supabase re
 - `firebase-config.js` - public Firebase web configuration
 - `supabase-config.js` - public Supabase URL and publishable key
 - `supabase-schema.sql` - Supabase tables, row-level security, admin function, and realtime setup
-- `assets/` - Firefly logo and aircraft header images
+- `firefly-logo.png` and `firefly-aircraft.png` - Firefly logo and aircraft header images
 - `firestore.rules` - legacy Firestore rules; not used by the Supabase-backed dashboard

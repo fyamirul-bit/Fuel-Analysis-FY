@@ -908,8 +908,8 @@ $('downloadHtml').addEventListener('click', async () => {
       fetchText(new URL('style.css', location.href)),
       fetchText('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'),
       fetchText(new URL('app.js', location.href)),
-      fetchDataUrl(new URL('assets/firefly-logo.png', location.href)),
-      fetchDataUrl(new URL('assets/firefly-aircraft.png', location.href))
+      fetchDataUrl(new URL('firefly-logo.png', location.href)),
+      fetchDataUrl(new URL('firefly-aircraft.png', location.href))
     ]);
     const copy = document.documentElement.cloneNode(true);
     const copyHead = copy.querySelector('head');
@@ -925,7 +925,7 @@ $('downloadHtml').addEventListener('click', async () => {
     copy.querySelector('.brand-logo').src = logoDataUrl;
 
     const style = document.createElement('style');
-    const standaloneCss = css.replace(/url\((["']?)assets\/firefly-aircraft\.png\1\)/g, 'url("' + aircraftDataUrl + '")');
+    const standaloneCss = css.replace(/url\((["']?)firefly-aircraft\.png\1\)/g, 'url("' + aircraftDataUrl + '")');
     style.textContent = standaloneCss + '\nbody.report-only .table-wrap, body.report-only .scroll { max-height: none; overflow: visible; }';
     copyHead.append(style);
 
