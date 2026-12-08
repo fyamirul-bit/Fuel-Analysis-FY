@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isVerifiedPasswordUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    function isDataAdmin() {
+      return isVerifiedPasswordUser()
+        && exists(/databases/$(database)/documents/fuelAnalysisAdmins/$(request.auth.uid));
+    }
+
+    match /fuelAnalysisAdmins/{uid} {
+      allow get: if isVerifiedPasswordUser() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /fuelAnalysis/team/flights/{flightId} {
+      allow read: if isVerifiedPasswordUser();
+      allow write: if isDataAdmin();
+    }
+
+    match /fuelAnalysis/team/sources/{sourceId} {
+      allow read: if isVerifiedPasswordUser();
+      allow write: if isDataAdmin();
+    }
+  }
+}

@@ -6,6 +6,17 @@ let all = [];        // every stored flight record
 let sources = [];    // uploaded reports represented by stored flights
 let charts = {};
 let storeMigrated = false;
+let cloudAuth = null;
+let cloudDb = null;
+let cloudReady = false;
+let canWriteData = false;
+let preserveLocalCache = false;
+let cloudSyncInProgress = false;
+let cloudSyncQueue = Promise.resolve();
+let cloudFlightDocs = new Map();
+let cloudSourceDocs = new Map();
+let unsubscribeCloud = [];
+let pendingSignedOutMessage = '';
 
 // ---------- helpers ----------
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,6 +70,7 @@ function flightSnapshot(r) {
     fo:r.fo || '', foName:r.foName || '', ofp:r.ofp, act:r.act, saves:r.saves
   };
 }
+const keyOf = r => [r.date, r.flt, r.from, r.to, r.capt, r.ac].join('|');
 
 // ---------- load / store ----------
 function loadStore() {
@@ -98,7 +110,7 @@ function loadStore() {
     });
   });
 }
-function saveStore() {
+function saveLocalStore() {
   if (reportOnly) return;
   let previousFlights, previousSources, captured = false;
   try {
@@ -124,6 +136,333 @@ function saveStore() {
   }
 }
 
+function stableJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stableJson(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+async function flightDocumentId(record) {
+  const bytes = new TextEncoder().encode(keyOf(record));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function currentCloudDocs(items, idFor) {
+  const docs = new Map();
+  for (const item of items) {
+    const id = await idFor(item);
+    docs.set(id, {data:item, json:stableJson(item)});
+  }
+  return docs;
+}
+
+async function syncCloudCollection(collection, currentDocs, previousDocs) {
+  const operations = [];
+  currentDocs.forEach((value, id) => {
+    const previous = previousDocs.get(id);
+    if (!previous || previous.json !== value.json) operations.push({id, data:value.data});
+  });
+  previousDocs.forEach((_, id) => {
+    if (!currentDocs.has(id)) operations.push({id, delete:true});
+  });
+
+  for (let offset = 0; offset < operations.length; offset += 400) {
+    const batch = cloudDb.batch();
+    operations.slice(offset, offset + 400).forEach(operation => {
+      const ref = collection.doc(operation.id);
+      if (operation.delete) batch.delete(ref);
+      else batch.set(ref, operation.data);
+    });
+    await batch.commit();
+  }
+  return currentDocs;
+}
+
+async function syncCloudStoreOnce() {
+  if (!cloudReady || reportOnly) return;
+  cloudSyncInProgress = true;
+  try {
+    const root = cloudDb.collection('fuelAnalysis').doc('team');
+    const [nextFlights, nextSources] = await Promise.all([
+      currentCloudDocs(all, flightDocumentId),
+      currentCloudDocs(sources, source => source.id)
+    ]);
+    await Promise.all([
+      syncCloudCollection(root.collection('flights'), nextFlights, cloudFlightDocs),
+      syncCloudCollection(root.collection('sources'), nextSources, cloudSourceDocs)
+    ]);
+    cloudFlightDocs = nextFlights;
+    cloudSourceDocs = nextSources;
+  } finally {
+    cloudSyncInProgress = false;
+  }
+}
+
+function syncCloudStore() {
+  const run = () => syncCloudStoreOnce();
+  const current = cloudSyncQueue.then(run, run);
+  cloudSyncQueue = current.catch(() => {});
+  return current;
+}
+
+async function saveStore() {
+  if (reportOnly) return true;
+  if (cloudReady && !canWriteData) {
+    alert('This account has read-only access. Only the dashboard administrator can change shared data.');
+    return false;
+  }
+  let previousFlights, previousSources;
+  try {
+    previousFlights = localStorage.getItem(STORE);
+    previousSources = localStorage.getItem(SOURCE_STORE);
+  } catch (error) {
+    alert('Could not access the local data cache: ' + error.message);
+    return false;
+  }
+  if (!saveLocalStore()) return false;
+  if (!cloudReady) return true;
+  try {
+    await syncCloudStore();
+    return true;
+  } catch (error) {
+    try {
+      if (previousFlights === null) localStorage.removeItem(STORE); else localStorage.setItem(STORE, previousFlights);
+      if (previousSources === null) localStorage.removeItem(SOURCE_STORE); else localStorage.setItem(SOURCE_STORE, previousSources);
+    } catch (restoreError) {
+      alert('Cloud sync failed and the local cache could not be restored: ' + restoreError.message);
+      return false;
+    }
+    alert('Could not sync changes to the shared Firebase database: ' + error.message + '. Your change was not saved locally. Check your sign-in and Firestore rules, then try again.');
+    return false;
+  }
+}
+
+function setAuthView(view) {
+  const views = ['signIn', 'register', 'reset'];
+  views.forEach(name => $(name + 'Form').classList.toggle('hidden', name !== view));
+  $('showSignIn').classList.toggle('active', view === 'signIn');
+  $('showRegister').classList.toggle('active', view === 'register');
+  $('showSignIn').setAttribute('aria-selected', String(view === 'signIn'));
+  $('showRegister').setAttribute('aria-selected', String(view === 'register'));
+  $('authTitle').textContent = view === 'register' ? 'Create your account' : view === 'reset' ? 'Reset your password' : 'Sign in to access shared flight data';
+  $('resendVerification').classList.add('hidden');
+}
+
+function showAuthState(ready, message) {
+  $('firebaseGate').classList.toggle('hidden', ready);
+  $('uploadCard').classList.toggle('hidden', !ready);
+  $('signOut').classList.toggle('hidden', !(cloudAuth && cloudAuth.currentUser));
+  $('resendVerification').classList.toggle('hidden', !(cloudAuth && cloudAuth.currentUser && !cloudAuth.currentUser.emailVerified));
+  $('authStatus').textContent = message;
+}
+
+function setCloudSnapshot(type, snapshot) {
+  if (cloudSyncInProgress) return;
+  const currentDocs = new Map(snapshot.docs.map(doc => [doc.id, {data:doc.data(), json:stableJson(doc.data())}]));
+  if (type === 'flights') {
+    cloudFlightDocs = currentDocs;
+    all = snapshot.docs.map(doc => doc.data());
+  } else {
+    cloudSourceDocs = currentDocs;
+    sources = snapshot.docs.map(doc => doc.data());
+  }
+  if (snapshot.docs.length) preserveLocalCache = false;
+  if (!preserveLocalCache) saveLocalStore();
+  refresh('Shared data updated. ');
+}
+
+async function loadTeamCloudData() {
+  showAuthState(false, 'Loading shared flight data...');
+  $('report').classList.add('hidden');
+  $('uploadCard').classList.add('hidden');
+  unsubscribeCloud.forEach(unsubscribe => unsubscribe());
+  unsubscribeCloud = [];
+  cloudReady = false;
+
+  const root = cloudDb.collection('fuelAnalysis').doc('team');
+  const flightsRef = root.collection('flights');
+  const sourcesRef = root.collection('sources');
+  const adminRef = cloudDb.collection('fuelAnalysisAdmins').doc(cloudAuth.currentUser.uid);
+  const [flightSnapshotResult, sourceSnapshotResult, adminSnapshot] = await Promise.all([flightsRef.get(), sourcesRef.get(), adminRef.get()]);
+  canWriteData = adminSnapshot.exists;
+  cloudFlightDocs = new Map(flightSnapshotResult.docs.map(doc => [doc.id, {data:doc.data(), json:stableJson(doc.data())}]));
+  cloudSourceDocs = new Map(sourceSnapshotResult.docs.map(doc => [doc.id, {data:doc.data(), json:stableJson(doc.data())}]));
+
+  if (flightSnapshotResult.empty && sourceSnapshotResult.empty) {
+    if (canWriteData) {
+      loadStore();
+    } else {
+      all = [];
+      sources = [];
+      preserveLocalCache = !!(localStorage.getItem(STORE) || localStorage.getItem(SOURCE_STORE));
+    }
+    cloudReady = true;
+    if (canWriteData && (all.length || sources.length || storeMigrated) && !(await saveStore())) {
+      cloudReady = false;
+      throw new Error('Could not move this browser’s existing data into the shared database.');
+    }
+  } else {
+    all = flightSnapshotResult.docs.map(doc => doc.data());
+    sources = sourceSnapshotResult.docs.map(doc => doc.data());
+    storeMigrated = false;
+    preserveLocalCache = false;
+    if (!saveLocalStore()) throw new Error('Could not cache the shared data in this browser.');
+    cloudReady = true;
+    refresh('');
+  }
+
+  unsubscribeCloud = [
+    flightsRef.onSnapshot(snapshot => setCloudSnapshot('flights', snapshot), error => showAuthState(false, 'Could not receive shared flight updates: ' + error.message)),
+    sourcesRef.onSnapshot(snapshot => setCloudSnapshot('sources', snapshot), error => showAuthState(false, 'Could not receive shared report updates: ' + error.message))
+  ];
+  document.querySelectorAll('.admin-only').forEach(element => element.classList.toggle('hidden', !canWriteData));
+  $('readOnlyNotice').classList.toggle('hidden', canWriteData);
+  $('uploadHeading').textContent = canWriteData ? 'Bring your flight data' : 'View shared flight data';
+  showAuthState(true, 'Signed in as ' + (cloudAuth.currentUser.email || 'email account') + (canWriteData ? ' · administrator access.' : ' · read-only access.'));
+  refresh('');
+}
+
+function authErrorMessage(error) {
+  const messages = {
+    'auth/email-already-in-use':'An account already exists for this email. Sign in or reset your password.',
+    'auth/invalid-credential':'The email or password is incorrect.',
+    'auth/invalid-email':'Enter a valid email address.',
+    'auth/weak-password':'Choose a stronger password with at least 6 characters.',
+    'auth/user-disabled':'This account has been disabled.',
+    'auth/user-not-found':'No account was found for this email.',
+    'auth/wrong-password':'The email or password is incorrect.',
+    'auth/too-many-requests':'Too many attempts. Wait a while and try again.',
+    'auth/network-request-failed':'Network error. Check your connection and try again.'
+  };
+  return messages[error.code] || error.message;
+}
+
+function initializeTeamCloud() {
+  if (reportOnly) return;
+  try {
+    if (!window.firebase || !window.fuelFirebaseConfig) throw new Error('Firebase SDK or web configuration did not load.');
+    firebase.initializeApp(window.fuelFirebaseConfig);
+    cloudAuth = firebase.auth();
+    cloudDb = firebase.firestore();
+    setAuthView('signIn');
+    $('showSignIn').addEventListener('click', () => setAuthView('signIn'));
+    $('showRegister').addEventListener('click', () => setAuthView('register'));
+    $('showReset').addEventListener('click', () => {
+      $('resetEmail').value = $('signInEmail').value.trim();
+      setAuthView('reset');
+    });
+    $('backToSignIn').addEventListener('click', () => setAuthView('signIn'));
+    $('signInForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = $('signInForm').querySelector('[type="submit"]');
+      button.disabled = true;
+      $('authStatus').textContent = 'Signing in...';
+      try {
+        await cloudAuth.signInWithEmailAndPassword($('signInEmail').value.trim(), $('signInPassword').value);
+        $('signInPassword').value = '';
+      } catch (error) {
+        $('authStatus').textContent = authErrorMessage(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $('registerForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const email = $('registerEmail').value.trim();
+      const password = $('registerPassword').value;
+      if (password !== $('confirmPassword').value) {
+        $('authStatus').textContent = 'The passwords do not match.';
+        return;
+      }
+      const button = $('registerForm').querySelector('[type="submit"]');
+      button.disabled = true;
+      $('authStatus').textContent = 'Creating your account and sending a verification email...';
+      try {
+        const credential = await cloudAuth.createUserWithEmailAndPassword(email, password);
+        await credential.user.sendEmailVerification();
+        const successMessage = 'Verification link sent to ' + email + '. Verify your email, then sign in.';
+        pendingSignedOutMessage = successMessage;
+        await cloudAuth.signOut();
+        setAuthView('signIn');
+        $('signInEmail').value = email;
+        $('registerPassword').value = '';
+        $('confirmPassword').value = '';
+        $('authStatus').textContent = successMessage;
+        pendingSignedOutMessage = '';
+      } catch (error) {
+        $('authStatus').textContent = 'Could not complete registration: ' + authErrorMessage(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $('resetForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = $('resetForm').querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        await cloudAuth.sendPasswordResetEmail($('resetEmail').value.trim());
+        $('authStatus').textContent = 'If an account exists for this address, a password reset link has been sent.';
+      } catch (error) {
+        $('authStatus').textContent = 'Could not send a reset email: ' + authErrorMessage(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $('resendVerification').addEventListener('click', async () => {
+      try {
+        await cloudAuth.currentUser.sendEmailVerification();
+        $('authStatus').textContent = 'A new verification link has been sent to ' + cloudAuth.currentUser.email + '.';
+      } catch (error) {
+        $('authStatus').textContent = 'Could not send a verification email: ' + authErrorMessage(error);
+      }
+    });
+    $('signOut').addEventListener('click', async () => {
+      try {
+        await cloudAuth.signOut();
+      } catch (error) {
+        $('authStatus').textContent = 'Sign-out failed: ' + error.message;
+      }
+    });
+    cloudAuth.onAuthStateChanged(async user => {
+      if (!user) {
+        cloudReady = false;
+        canWriteData = false;
+        preserveLocalCache = false;
+        unsubscribeCloud.forEach(unsubscribe => unsubscribe());
+        unsubscribeCloud = [];
+        all = [];
+        sources = [];
+        $('report').classList.add('hidden');
+        $('uploadCard').classList.add('hidden');
+        showAuthState(false, pendingSignedOutMessage || 'Sign in or register with a verified email address to access the shared team database.');
+        pendingSignedOutMessage = '';
+        return;
+      }
+      if (!user.emailVerified) {
+        cloudReady = false;
+        canWriteData = false;
+        $('report').classList.add('hidden');
+        $('uploadCard').classList.add('hidden');
+        showAuthState(false, 'Verify your email address before accessing shared flight data. Check your inbox or resend the verification link.');
+        return;
+      }
+      showAuthState(false, 'Signed in as ' + (user.email || 'email account') + '. Checking team database access...');
+      try {
+        await loadTeamCloudData();
+      } catch (error) {
+        cloudReady = false;
+        canWriteData = false;
+        showAuthState(false, 'Could not access the shared database: ' + error.message + '. Check that Firestore is created and its rules allow this account.');
+      }
+    });
+  } catch (error) {
+    showAuthState(false, 'Firebase could not start: ' + error.message);
+  }
+}
+
 const NO_DELAY = /^(|-+|n\/a|na|nil|none|null)$/i;
 const cleanDelay = v => { const s = String(v == null ? '' : v).trim(); return NO_DELAY.test(s) ? '' : s; };
 function delayLabel(s) { const m = s.match(/\bDC[-\s]?(\d{1,2})\b/i); return m ? 'DC-' + pad(m[1]) : s; }
@@ -145,6 +484,7 @@ function parseRows(json) {
 
 if (!reportOnly) {
 $('file').addEventListener('change', async e => {
+  if (!canWriteData) { e.target.value = ''; return; }
   const files = [...e.target.files]; if (!files.length) return;
   const previousAll = JSON.parse(JSON.stringify(all)), previousSources = sources.slice();
   let added = 0, dup = 0, skipped = 0, upd = 0;
@@ -174,12 +514,10 @@ $('file').addEventListener('change', async e => {
       });
     } catch (err) { alert('Could not read ' + f.name + ': ' + err.message); }
   }
-  if (!saveStore()) { all = previousAll; sources = previousSources; e.target.value = ''; refresh(''); return; }
+  if (!(await saveStore())) { all = previousAll; sources = previousSources; e.target.value = ''; refresh(''); return; }
   e.target.value = '';
   refresh('Added ' + added + ' flights' + (dup ? ', ' + dup + ' already stored' : '') + (upd ? ' (delay reasons updated on ' + upd + ')' : '') + (skipped ? ', skipped ' + skipped + ' unreadable rows' : '') + '. ');
 });
-const keyOf = r => [r.date, r.flt, r.from, r.to, r.capt, r.ac].join('|');
-
 function renderUploadList() {
   const counts = new Map(sources.map(source => [source.id, 0]));
   all.forEach(r => (r.sources || []).forEach(id => counts.set(id, (counts.get(id) || 0) + 1)));
@@ -203,7 +541,8 @@ function updateUploadSelection() {
   $('selectAllUploads').indeterminate = selected > 0 && selected < boxes.length;
 }
 
-function deleteSelectedUploads() {
+async function deleteSelectedUploads() {
+  if (!canWriteData) return;
   const selected = new Set([...document.querySelectorAll('.upload-select:checked')].map(box => box.value));
   if (!selected.size) return;
   const count = selected.size;
@@ -232,7 +571,7 @@ function deleteSelectedUploads() {
     record.sources = remaining;
     return [record];
   });
-  if (!saveStore()) { all = previousAll; sources = previousSources; renderUploadList(); return; }
+  if (!(await saveStore())) { all = previousAll; sources = previousSources; renderUploadList(); return; }
   $('uploadManager').close();
   refresh('Removed ' + count + ' report' + (count === 1 ? '' : 's') + '. ');
 }
@@ -246,11 +585,12 @@ $('selectAllUploads').addEventListener('change', e => {
 });
 $('deleteUploads').addEventListener('click', deleteSelectedUploads);
 
-$('clear').addEventListener('click', () => {
-  if (!confirm('Remove all stored flight data from this browser?')) return;
+$('clear').addEventListener('click', async () => {
+  if (!canWriteData) return;
+  if (!confirm('Remove all flight data from the shared team database? This cannot be undone.')) return;
   const previousAll = all, previousSources = sources;
   all = []; sources = [];
-  if (!saveStore()) { all = previousAll; sources = previousSources; }
+  if (!(await saveStore())) { all = previousAll; sources = previousSources; }
   refresh('');
 });
 $('export').addEventListener('click', () => {
@@ -682,6 +1022,9 @@ function render(wantMonth) {
     : '<p class="hint">No flights burned more than the flight plan this month.</p>';
 }
 
-loadStore();
-if (storeMigrated) saveStore();
-refresh('');
+if (reportOnly) {
+  loadStore();
+  refresh('');
+} else {
+  initializeTeamCloud();
+}

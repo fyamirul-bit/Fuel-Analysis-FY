@@ -12,7 +12,10 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="brand-mark">F</span><span>Flight operations <strong>Fuel insights</strong></span></div>
-  <span class="topbar-note"><span class="status-dot"></span> Private, browser-based analysis</span>
+  <div class="topbar-actions">
+    <span class="topbar-note"><span class="status-dot"></span> Shared team database</span>
+    <button class="button button-quiet topbar-signout hidden" id="signOut">Sign out</button>
+  </div>
 </header>
 <main>
   <section class="page-intro">
@@ -24,25 +27,62 @@
     <div class="intro-mark" aria-hidden="true">FUEL<br><span>↗</span></div>
   </section>
 
-  <section class="card upload-card noprint">
+  <section id="firebaseGate" class="card upload-card noprint">
     <div class="section-heading">
-      <div><p class="eyebrow">GET STARTED</p><h2>Bring your flight data</h2></div>
+      <div><p class="eyebrow">TEAM DATABASE</p><h2 id="authTitle">Sign in to access shared flight data</h2></div>
       <span class="step-badge">01</span>
     </div>
+    <p class="auth-notice">Anyone with a verified email/password account can view and export this shared dashboard. Only the designated administrator can change its data.</p>
+    <div class="auth-tabs" role="tablist" aria-label="Account options">
+      <button type="button" class="auth-tab active" id="showSignIn" role="tab" aria-selected="true">Sign in</button>
+      <button type="button" class="auth-tab" id="showRegister" role="tab" aria-selected="false">Register</button>
+    </div>
+    <p class="manager-note" id="authStatus" role="status" aria-live="polite">Connecting to Firebase...</p>
+    <form id="signInForm" class="auth-form">
+      <label>Email address<input id="signInEmail" type="email" autocomplete="username" required></label>
+      <label>Password<input id="signInPassword" type="password" autocomplete="current-password" required></label>
+      <div class="auth-actions">
+        <button type="submit" class="button button-secondary">Sign in</button>
+        <button type="button" class="auth-link" id="showReset">Forgot password?</button>
+        <button type="button" class="auth-link hidden" id="resendVerification">Resend verification email</button>
+      </div>
+    </form>
+    <form id="registerForm" class="auth-form hidden">
+      <label>Email address<input id="registerEmail" type="email" autocomplete="email" required></label>
+      <label>Password<input id="registerPassword" type="password" autocomplete="new-password" minlength="6" required></label>
+      <label>Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="6" required></label>
+      <button type="submit" class="button button-secondary">Create account</button>
+      <p class="auth-help">We’ll email you a verification link. Verify your address before signing in.</p>
+    </form>
+    <form id="resetForm" class="auth-form hidden">
+      <label>Email address<input id="resetEmail" type="email" autocomplete="email" required></label>
+      <div class="auth-actions">
+        <button type="submit" class="button button-secondary">Send reset link</button>
+        <button type="button" class="auth-link" id="backToSignIn">Back to sign in</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card upload-card noprint hidden" id="uploadCard">
+    <div class="section-heading">
+      <div><p class="eyebrow">SHARED REPORTS</p><h2 id="uploadHeading">Bring your flight data</h2></div>
+      <span class="step-badge">02</span>
+    </div>
+    <p class="auth-notice hidden" id="readOnlyNotice">Read-only access. You can explore and export the shared data, but only the administrator can upload or remove reports.</p>
     <div class="upload-row">
-      <label class="file-picker" for="file">
+      <label class="file-picker admin-only" for="file">
         <span class="upload-icon" aria-hidden="true">↑</span>
         <span><strong>Choose report files</strong><small>CSV or Excel · multiple files supported</small></span>
         <input type="file" id="file" accept=".csv,.xlsx,.xls" multiple>
       </label>
       <button class="button button-secondary" id="export"><span aria-hidden="true">↓</span> Download merged CSV</button>
-      <button class="button button-quiet" id="manageUploads">Manage uploaded reports</button>
-      <button class="button button-quiet" id="clear">Clear stored data</button>
+      <button class="button button-quiet admin-only" id="manageUploads">Manage uploaded reports</button>
+      <button class="button button-quiet admin-only" id="clear">Clear shared data</button>
     </div>
     <p class="status-message" id="status">No data loaded yet.</p>
     <details class="data-note">
       <summary>About your data and supported columns</summary>
-      <p>Each upload is added to previous reports and duplicate flights are ignored. Use Manage uploaded reports to remove an upload; duplicate flights still present in other reports are kept. Data stays in this browser and is not sent to a server. Expected columns: Report Date, A/C Type, Flight No, From, To, Captain, Captain Name, FO, FO Name, OFP Burn Off, Actual Burn Off, Fuel Saves. Delay reason columns are optional.</p>
+      <p>Reports are saved to the shared team database. Duplicate flights are ignored; removing a report keeps flights also present in other reports. Local browser storage is used as a temporary cache. Expected columns: Report Date, A/C Type, Flight No, From, To, Captain, Captain Name, FO, FO Name, OFP Burn Off, Actual Burn Off, Fuel Saves. Delay reason columns are optional.</p>
     </details>
   </section>
 
@@ -57,7 +97,7 @@
     <p id="uploadListEmpty" class="hint hidden">No uploaded reports to manage.</p>
     <div class="manager-actions">
       <span id="selectedUploadCount">0 selected</span>
-      <button type="button" class="button button-danger" id="deleteUploads" disabled>Delete selected reports</button>
+      <button type="button" class="button button-danger admin-only" id="deleteUploads" disabled>Delete selected reports</button>
     </div>
   </dialog>
 
@@ -163,8 +203,12 @@
       <div class="scroll table-wrap" id="tblOver"></div>
     </section>
   </section>
-  <footer class="page-footer">Fuel insights <span>·</span> Your data remains on this device</footer>
+  <footer class="page-footer">Fuel insights <span>·</span> Shared with verified email accounts</footer>
 </main>
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
