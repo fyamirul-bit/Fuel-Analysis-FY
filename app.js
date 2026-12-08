@@ -7,7 +7,7 @@ let sources = [];    // uploaded reports represented by stored flights
 let charts = {};
 let storeMigrated = false;
 let cloudAuth = null;
-let cloudDb = null;
+let supabaseDb = null;
 let cloudReady = false;
 let canWriteData = false;
 let preserveLocalCache = false;
@@ -159,24 +159,37 @@ async function currentCloudDocs(items, idFor) {
   return docs;
 }
 
+async function loadSupabaseRows(table) {
+  const rows = [];
+  const batchSize = 1000;
+  for (let offset = 0; ; offset += batchSize) {
+    const {data, error} = await supabaseDb.from(table).select('id,data').range(offset, offset + batchSize - 1);
+    if (error) throw new Error('Could not load ' + table + ': ' + error.message);
+    rows.push(...(data || []));
+    if (!data || data.length < batchSize) return rows;
+  }
+}
+
 async function syncCloudCollection(collection, currentDocs, previousDocs) {
-  const operations = [];
+  const upserts = [];
+  const deletions = [];
   currentDocs.forEach((value, id) => {
     const previous = previousDocs.get(id);
-    if (!previous || previous.json !== value.json) operations.push({id, data:value.data});
+    if (!previous || previous.json !== value.json) upserts.push({id, data:value.data});
   });
   previousDocs.forEach((_, id) => {
-    if (!currentDocs.has(id)) operations.push({id, delete:true});
+    if (!currentDocs.has(id)) deletions.push(id);
   });
 
-  for (let offset = 0; offset < operations.length; offset += 400) {
-    const batch = cloudDb.batch();
-    operations.slice(offset, offset + 400).forEach(operation => {
-      const ref = collection.doc(operation.id);
-      if (operation.delete) batch.delete(ref);
-      else batch.set(ref, operation.data);
-    });
-    await batch.commit();
+  for (let offset = 0; offset < upserts.length; offset += 400) {
+    const rows = upserts.slice(offset, offset + 400).map(({id, data}) => ({id, data}));
+    const {error} = await supabaseDb.from(collection).upsert(rows, {onConflict:'id'});
+    if (error) throw new Error('Could not save ' + collection + ': ' + error.message);
+  }
+  for (let offset = 0; offset < deletions.length; offset += 400) {
+    const ids = deletions.slice(offset, offset + 400);
+    const {error} = await supabaseDb.from(collection).delete().in('id', ids);
+    if (error) throw new Error('Could not delete from ' + collection + ': ' + error.message);
   }
   return currentDocs;
 }
@@ -185,14 +198,13 @@ async function syncCloudStoreOnce() {
   if (!cloudReady || reportOnly) return;
   cloudSyncInProgress = true;
   try {
-    const root = cloudDb.collection('fuelAnalysis').doc('team');
     const [nextFlights, nextSources] = await Promise.all([
       currentCloudDocs(all, flightDocumentId),
       currentCloudDocs(sources, source => source.id)
     ]);
     await Promise.all([
-      syncCloudCollection(root.collection('flights'), nextFlights, cloudFlightDocs),
-      syncCloudCollection(root.collection('sources'), nextSources, cloudSourceDocs)
+      syncCloudCollection('fuel_flights', nextFlights, cloudFlightDocs),
+      syncCloudCollection('fuel_sources', nextSources, cloudSourceDocs)
     ]);
     cloudFlightDocs = nextFlights;
     cloudSourceDocs = nextSources;
@@ -235,7 +247,7 @@ async function saveStore() {
       alert('Cloud sync failed and the local cache could not be restored: ' + restoreError.message);
       return false;
     }
-    alert('Could not sync changes to the shared Firebase database: ' + error.message + '. Your change was not saved locally. Check your sign-in and Firestore rules, then try again.');
+    alert('Could not sync changes to the shared Supabase database: ' + error.message + '. Your change was not saved locally. Check your sign-in and Supabase row-level security policies, then try again.');
     return false;
   }
 }
@@ -259,17 +271,26 @@ function showAuthState(ready, message) {
   $('authStatus').textContent = message;
 }
 
-function setCloudSnapshot(type, snapshot) {
-  if (cloudSyncInProgress) return;
-  const currentDocs = new Map(snapshot.docs.map(doc => [doc.id, {data:doc.data(), json:stableJson(doc.data())}]));
-  if (type === 'flights') {
-    cloudFlightDocs = currentDocs;
-    all = snapshot.docs.map(doc => doc.data());
-  } else {
-    cloudSourceDocs = currentDocs;
-    sources = snapshot.docs.map(doc => doc.data());
+function setSupabaseSnapshot(type, payload) {
+  if (!cloudReady || cloudSyncInProgress || !cloudAuth.currentUser || !cloudAuth.currentUser.emailVerified) return;
+  const currentDocs = type === 'flights' ? cloudFlightDocs : cloudSourceDocs;
+  const row = payload.eventType === 'DELETE' ? payload.old : payload.new;
+  if (!row || !row.id) {
+    console.error('Received a Supabase live update without a record ID.', payload);
+    return;
   }
-  if (snapshot.docs.length) preserveLocalCache = false;
+  if (payload.eventType === 'DELETE') {
+    currentDocs.delete(row.id);
+  } else {
+    if (!row.data || typeof row.data !== 'object') {
+      console.error('Received a Supabase live update without record data.', payload);
+      return;
+    }
+    currentDocs.set(row.id, {data:row.data, json:stableJson(row.data)});
+  }
+  if (currentDocs.size) preserveLocalCache = false;
+  if (type === 'flights') all = [...currentDocs.values()].map(item => item.data);
+  else sources = [...currentDocs.values()].map(item => item.data);
   if (!preserveLocalCache) saveLocalStore();
   refresh('Shared data updated. ');
 }
@@ -282,16 +303,18 @@ async function loadTeamCloudData() {
   unsubscribeCloud = [];
   cloudReady = false;
 
-  const root = cloudDb.collection('fuelAnalysis').doc('team');
-  const flightsRef = root.collection('flights');
-  const sourcesRef = root.collection('sources');
-  const adminRef = cloudDb.collection('fuelAnalysisAdmins').doc(cloudAuth.currentUser.uid);
-  const [flightSnapshotResult, sourceSnapshotResult, adminSnapshot] = await Promise.all([flightsRef.get(), sourcesRef.get(), adminRef.get()]);
-  canWriteData = adminSnapshot.exists;
-  cloudFlightDocs = new Map(flightSnapshotResult.docs.map(doc => [doc.id, {data:doc.data(), json:stableJson(doc.data())}]));
-  cloudSourceDocs = new Map(sourceSnapshotResult.docs.map(doc => [doc.id, {data:doc.data(), json:stableJson(doc.data())}]));
+  await cloudAuth.currentUser.getIdToken();
+  const [flightRows, sourceRows, adminResult] = await Promise.all([
+    loadSupabaseRows('fuel_flights'),
+    loadSupabaseRows('fuel_sources'),
+    supabaseDb.rpc('is_fuel_admin')
+  ]);
+  if (adminResult.error) throw new Error('Could not check administrator access: ' + adminResult.error.message);
+  canWriteData = adminResult.data === true;
+  cloudFlightDocs = new Map(flightRows.map(row => [row.id, {data:row.data, json:stableJson(row.data)}]));
+  cloudSourceDocs = new Map(sourceRows.map(row => [row.id, {data:row.data, json:stableJson(row.data)}]));
 
-  if (flightSnapshotResult.empty && sourceSnapshotResult.empty) {
+  if (!flightRows.length && !sourceRows.length) {
     if (canWriteData) {
       loadStore();
     } else {
@@ -302,11 +325,11 @@ async function loadTeamCloudData() {
     cloudReady = true;
     if (canWriteData && (all.length || sources.length || storeMigrated) && !(await saveStore())) {
       cloudReady = false;
-      throw new Error('Could not move this browser’s existing data into the shared database.');
+      throw new Error('Could not move this browser’s existing data into Supabase.');
     }
   } else {
-    all = flightSnapshotResult.docs.map(doc => doc.data());
-    sources = sourceSnapshotResult.docs.map(doc => doc.data());
+    all = flightRows.map(row => row.data);
+    sources = sourceRows.map(row => row.data);
     storeMigrated = false;
     preserveLocalCache = false;
     if (!saveLocalStore()) throw new Error('Could not cache the shared data in this browser.');
@@ -314,10 +337,13 @@ async function loadTeamCloudData() {
     refresh('');
   }
 
-  unsubscribeCloud = [
-    flightsRef.onSnapshot(snapshot => setCloudSnapshot('flights', snapshot), error => showAuthState(false, 'Could not receive shared flight updates: ' + error.message)),
-    sourcesRef.onSnapshot(snapshot => setCloudSnapshot('sources', snapshot), error => showAuthState(false, 'Could not receive shared report updates: ' + error.message))
-  ];
+  const channel = supabaseDb.channel('fuel-analysis-team')
+    .on('postgres_changes', {event:'*', schema:'public', table:'fuel_flights'}, payload => setSupabaseSnapshot('flights', payload))
+    .on('postgres_changes', {event:'*', schema:'public', table:'fuel_sources'}, payload => setSupabaseSnapshot('sources', payload))
+    .subscribe(status => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.error('Supabase live updates are unavailable:', status);
+    });
+  unsubscribeCloud = [() => { supabaseDb.removeChannel(channel); }];
   document.querySelectorAll('.admin-only').forEach(element => element.classList.toggle('hidden', !canWriteData));
   $('readOnlyNotice').classList.toggle('hidden', canWriteData);
   $('uploadHeading').textContent = canWriteData ? 'Bring your flight data' : 'View shared flight data';
@@ -343,10 +369,16 @@ function authErrorMessage(error) {
 function initializeTeamCloud() {
   if (reportOnly) return;
   try {
-    if (!window.firebase || !window.fuelFirebaseConfig) throw new Error('Firebase SDK or web configuration did not load.');
+    if (!window.firebase || !window.fuelFirebaseConfig) throw new Error('Firebase Auth SDK or web configuration did not load.');
+    if (!window.supabase || !window.fuelSupabaseConfig) throw new Error('Supabase SDK or web configuration did not load.');
     firebase.initializeApp(window.fuelFirebaseConfig);
     cloudAuth = firebase.auth();
-    cloudDb = firebase.firestore();
+    supabaseDb = window.supabase.createClient(window.fuelSupabaseConfig.url, window.fuelSupabaseConfig.publishableKey, {
+      accessToken: async () => {
+        const user = cloudAuth.currentUser;
+        return user && user.emailVerified ? user.getIdToken() : null;
+      }
+    });
     setAuthView('signIn');
     $('showSignIn').addEventListener('click', () => setAuthView('signIn'));
     $('showRegister').addEventListener('click', () => setAuthView('register'));
@@ -455,7 +487,7 @@ function initializeTeamCloud() {
       } catch (error) {
         cloudReady = false;
         canWriteData = false;
-        showAuthState(false, 'Could not access the shared database: ' + error.message + '. Check that Firestore is created and its rules allow this account.');
+        showAuthState(false, 'Could not access the shared database: ' + error.message + '. Check the Supabase schema/RLS setup and Firebase third-party auth connection.');
       }
     });
   } catch (error) {

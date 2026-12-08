@@ -1,27 +1,30 @@
 # Fuel Analysis Dashboard
 
-The dashboard is hosted as a static site on GitHub Pages and uses Firebase Authentication plus Cloud Firestore for shared team data. Register with an email and password, verify the email link, then sign in. Existing users can reset their password from the sign-in form.
+The static dashboard uses Firebase Authentication for email/password sign-in, email verification, and password resets. Supabase PostgreSQL stores the shared flight data. Firebase users do not need to register again.
 
-Anyone can register with a valid email address. Every verified email/password account can read and export the shared flight data; only a designated administrator can upload, delete, or clear reports. Anyone who discovers the site can register and view the dataset, so only use this access policy if that is acceptable.
+Any verified Firebase account can read and export the shared dashboard. Only Firebase UIDs listed in Supabase's `fuel_admins` table can upload, delete, or clear reports. Anyone who discovers the site can register and view the dataset, so only use this access policy if that is acceptable.
 
-## Firebase setup
+## Set up Firebase Authentication and Supabase
 
-The Firebase Web app configuration is in `firebase-config.js`. This client config is public by design; Firestore Security Rules, not the config, protect the data.
+1. In Firebase Console, enable **Email/Password** under **Authentication → Sign-in method** and authorize the GitHub Pages host. The Firebase web configuration is in `firebase-config.js`.
+2. In Supabase, configure Firebase as a **Third-Party Auth** provider using Firebase project ID `fyfuelanalysisv2`. This lets Supabase verify Firebase ID tokens; users still sign in through the existing Firebase forms.
+3. In the Supabase **SQL Editor**, run the full contents of `supabase-schema.sql`. It creates the flight/source tables, administrator check, row-level security policies, and realtime publication entries.
+4. In Firebase Console, open **Authentication → Users** and copy the UID for the account that should manage dashboard data. In Supabase **SQL Editor**, insert it:
 
-1. In Firebase Console, enable **Email/Password** under **Authentication → Sign-in method** and authorize the GitHub Pages host. Disable Google sign-in if you do not want that provider available.
-2. Create Firestore in Production mode.
-3. In **Firestore Database → Rules**, paste the contents of `firestore.rules` and publish. These rules allow any verified Email/Password account to read shared data, but only a manually designated administrator can write. Do not use open/test rules.
-4. Register and verify the account you want to make administrator. In **Authentication → Users**, copy its UID. In **Firestore Database → Data**, create a document in the `fuelAnalysisAdmins` collection with that UID as the document ID (add a `role` string field such as `admin`). Create this document from the Firebase Console; client writes to the admin collection are blocked by rules. Reload the dashboard after creating the document.
-5. Publish the site files to GitHub Pages. After a verified user signs in, the dashboard loads shared data; the designated administrator gets upload/manage controls.
+   ```sql
+   insert into public.fuel_admins (firebase_uid)
+   values ('YOUR_FIREBASE_UID');
+   ```
 
-Firestore stores each flight record and upload source separately under `fuelAnalysis/team`, avoiding a single-document size limit. Existing browser-local records are copied to Firestore the first time the administrator signs in while the shared database is empty. Later, Firestore is the shared source of truth; signed-in dashboard sessions receive live updates.
+   Replace the placeholder with the Firebase UID. Only add trusted administrators. The client cannot add or change administrator records.
+5. `supabase-config.js` contains the Supabase Project URL and publishable key for this project. A publishable key is intended for browser code; never place a Supabase `service_role` key or database password in the site.
+6. Publish the site files to GitHub Pages. After a verified user signs in, the dashboard reads from Supabase; the configured administrator gets upload/manage controls.
 
-Files:
-- index.html - page layout and Firebase SDK loading
-- style.css - styling
-- app.js - authentication, cloud persistence, upload, weekly/monthly analysis, crew and delay summaries
-- firebase-config.js - public Firebase Web app configuration
-- firestore.rules - Firestore rules for verified read access and administrator-only writes
+The first administrator sign-in copies existing browser-cached dashboard data into Supabase if the Supabase tables are empty. If the browser cache is empty, sign in as an administrator and upload the saved merged CSV backup. Keep Firebase and its data until you verify the Supabase dashboard has the expected flights. Importing the merged CSV preserves flight records, but not the original per-upload report history.
+
+## Data and reports
+
+Supabase stores each flight record and upload source separately in `fuel_flights` and `fuel_sources`. Row-level security checks the verified Firebase ID token; verified accounts can read, and only Firebase UIDs in `fuel_admins` can write. The app subscribes to Supabase Realtime for shared updates.
 
 The weekly chart shows the ten latest available Monday-to-Sunday weeks; the table lists all weeks and scrolls vertically after 12 rows. Both use ISO week numbering (for example, November 30–December 6, 2026 is Week 49). Fuel savings are also summarized monthly, quarterly, and yearly using planned burn, actual burn, fuel saved, and savings percentage. The quarterly chart compares planned and actual fuel burn in kg; the yearly doughnut breaks down the latest reporting year, while the yearly table retains all years.
 
@@ -29,4 +32,14 @@ Use **Export analysis to PDF** to open the browser print dialog with the analysi
 
 Use **Manage uploaded reports** to remove individual imported files. Flights duplicated in another retained report stay in the dashboard. Data stored before upload tracking was added is grouped as “Previously stored flights (source unknown)”.
 
-The dashboard caches data in the current browser and also stores it in the shared Firestore database. Use **Download view-only HTML** to create a self-contained dashboard copy recipients can filter by aircraft and month but cannot edit through the UI. The downloaded file embeds flight data; share it only with intended recipients. Do not commit CSV/XLSX files (blocked by .gitignore).
+The dashboard also caches data in the current browser. Use **Download view-only HTML** to create a self-contained dashboard copy recipients can filter by aircraft and month but cannot edit through the UI. The downloaded file embeds flight data; share it only with intended recipients. Do not commit CSV/XLSX files (blocked by `.gitignore`).
+
+## Project files
+
+- `index.html` - page layout and Firebase/Supabase SDK loading
+- `style.css` - dashboard and authentication styling
+- `app.js` - Firebase Authentication, Supabase persistence, uploads, and analysis
+- `firebase-config.js` - public Firebase web configuration
+- `supabase-config.js` - public Supabase URL and publishable key
+- `supabase-schema.sql` - Supabase tables, row-level security, admin function, and realtime setup
+- `firestore.rules` - legacy Firestore rules; not used by the Supabase-backed dashboard
