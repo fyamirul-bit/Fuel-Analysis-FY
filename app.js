@@ -1046,7 +1046,8 @@ function draw(id, type, labels, values, opts = {}) {
             label: c => {
               const value = c.parsed[horiz ? 'x' : 'y'];
               if (opts.count) return Math.round(value).toLocaleString() + (value === 1 ? ' flight' : ' flights');
-              return (c.dataset.label === 'Linear trend' ? 'Linear trend: ' : 'Fuel saved: ') + value.toFixed(1) + '%';
+              const label = c.dataset.label === 'Linear trend' ? 'Linear trend: ' : (opts.valueLabel || 'Fuel saved: ');
+              return label + value.toFixed(1) + (opts.unit === 'kg' ? ' kg' : '%');
             }
           }
         }
@@ -1062,7 +1063,7 @@ function draw(id, type, labels, values, opts = {}) {
             font: {size: 10},
             callback: function(value) {
               if (!horiz) return this.getLabelForValue(value);
-              return opts.count ? value : value + '%';
+              return opts.count ? value : opts.unit === 'kg' ? Number(value).toLocaleString() : value + '%';
             }
           }
         },
@@ -1076,7 +1077,7 @@ function draw(id, type, labels, values, opts = {}) {
             font: {size: 10},
             callback: function(value) {
               if (horiz) return this.getLabelForValue(value);
-              return opts.count ? value : value + '%';
+              return opts.count ? value : opts.unit === 'kg' ? Number(value).toLocaleString() : value + '%';
             }
           }
         }
@@ -1086,7 +1087,7 @@ function draw(id, type, labels, values, opts = {}) {
 }
 
 function rankTable(map, nameFn, min) {
-  const rows = [...map.entries()].map(([id, l]) => ({id, name:nameFn(l[0]) || id, p:pct(l), n:l.length, s:sum(l, r => r.saves), avg:sum(l, r => r.saves) / l.length})).filter(r => r.n >= min).sort((a, b) => b.p - a.p);
+  const rows = [...map.entries()].map(([id, l]) => ({name:nameFn(l[0]) || id, n:l.length, avg:sum(l, r => r.saves) / l.length})).filter(r => r.n >= min).sort((a, b) => b.avg - a.avg);
   return rows;
 }
 
@@ -1174,8 +1175,8 @@ function drawQuarterBurn(quarters) {
 
 function rankHtml(rows) {
   if (!rows.length) return '<p class="hint">No crew with enough flights. Lower "Min. flights per crew".</p>';
-  return '<table><tr><th>#</th><th>Name</th><th class="n">Avg fuel saved (kg)</th><th class="n">% saved</th></tr>' +
-    rows.map((r, i) => `<tr class="${i === 0 ? 'best' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="n">${kg(r.avg)}</td><td class="n">${f1(r.p)}</td></tr>`).join('') + '</table>';
+  return '<table><tr><th>#</th><th>Name</th><th class="n">Avg fuel saved (kg / flight)</th></tr>' +
+    rows.map((r, i) => `<tr class="${i === 0 ? 'best' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="n">${kg(r.avg)}</td></tr>`).join('') + '</table>';
 }
 
 function fitWeeklyTable() {
@@ -1214,7 +1215,7 @@ function render(wantMonth) {
 
   // Best Captain / Best Co-pilot (separate cards)
   const bestCard = (title, r) => `<div class="bc"><small>${title} - ${fmtMonth(month)}</small>` + (r
-    ? `<b>${esc(r.name)}</b><div>Avg fuel saved: <strong>${kg(r.avg)} kg</strong> per flight &nbsp;|&nbsp; <strong>${f1(r.p)}</strong> saved</div>`
+    ? `<b>${esc(r.name)}</b><div>Avg fuel saved: <strong>${kg(r.avg)} kg</strong> per flight</div>`
     : '<b>-</b><div class="hint">No crew with enough flights</div>') + '</div>';
   $('bestCards').innerHTML = bestCard('BEST CAPTAIN', capts[0]) + bestCard('BEST CO-PILOT', fos[0]);
 
@@ -1287,15 +1288,15 @@ function render(wantMonth) {
   // Rankings
   $('tblCapt').innerHTML = rankHtml(capts); $('tblFo').innerHTML = rankHtml(fos);
   const top = rows => rows.slice(0, 10);
-  draw('chCapt', 'bar', top(capts).map(r => r.name), top(capts).map(r => r.p), {horizontal:true});
-  draw('chFo', 'bar', top(fos).map(r => r.name), top(fos).map(r => r.p), {horizontal:true});
+  draw('chCapt', 'bar', top(capts).map(r => r.name), top(capts).map(r => r.avg), {horizontal:true, unit:'kg', valueLabel:'Avg fuel saved: '});
+  draw('chFo', 'bar', top(fos).map(r => r.name), top(fos).map(r => r.avg), {horizontal:true, unit:'kg', valueLabel:'Avg fuel saved: '});
 
   // Best per month
-  $('tblBest').innerHTML = '<table><tr><th>Month</th><th>Best Captain</th><th class="n">Avg fuel saved (kg)</th><th class="n">% saved</th><th>Best Co-pilot</th><th class="n">Avg fuel saved (kg)</th><th class="n">% saved</th></tr>' +
+  $('tblBest').innerHTML = '<table><tr><th>Month</th><th>Best Captain</th><th class="n">Avg fuel saved (kg / flight)</th><th>Best Co-pilot</th><th class="n">Avg fuel saved (kg / flight)</th></tr>' +
     months.map(m => {
       const l = data.filter(r => r.date.slice(0, 7) === m);
       const c = rankTable(group(l, r => r.capt), r => r.captName, min)[0], p = rankTable(group(l, r => r.fo), r => r.foName, min)[0];
-      return `<tr><td>${fmtMonth(m)}</td><td>${c ? esc(c.name) : '-'}</td><td class="n">${c ? kg(c.avg) : '-'}</td><td class="n">${c ? f1(c.p) : '-'}</td><td>${p ? esc(p.name) : '-'}</td><td class="n">${p ? kg(p.avg) : '-'}</td><td class="n">${p ? f1(p.p) : '-'}</td></tr>`;
+      return `<tr><td>${fmtMonth(m)}</td><td>${c ? esc(c.name) : '-'}</td><td class="n">${c ? kg(c.avg) : '-'}</td><td>${p ? esc(p.name) : '-'}</td><td class="n">${p ? kg(p.avg) : '-'}</td></tr>`;
     }).join('') + '</table>';
 
   // Worst flights

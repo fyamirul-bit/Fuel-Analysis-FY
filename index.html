@@ -7,7 +7,7 @@
 <title>Fuel Analysis Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=20261208-manual-sync">
+<link rel="stylesheet" href="style.css?v=20261208-average-crew-ranking">
 </head>
 <body>
 <header class="topbar">
@@ -186,19 +186,19 @@
     </div>
     <div class="grid">
       <section class="card chart-card">
-        <div class="card-heading"><div><h3>Captain ranking</h3><p>Fuel saved % · minimum flight threshold applied</p></div><span class="chart-badge">CAPTAINS</span></div>
-        <div class="chartbox"><canvas id="chCapt" aria-label="Captain fuel savings ranking"></canvas></div>
+        <div class="card-heading"><div><h3>Captain ranking</h3><p>Average fuel saved per flight (kg) · minimum flight threshold applied</p></div><span class="chart-badge">CAPTAINS</span></div>
+        <div class="chartbox"><canvas id="chCapt" aria-label="Captain average fuel saved per flight ranking in kilograms"></canvas></div>
         <div class="scroll table-wrap" id="tblCapt"></div>
       </section>
       <section class="card chart-card">
-        <div class="card-heading"><div><h3>Co-pilot ranking</h3><p>Fuel saved % · minimum flight threshold applied</p></div><span class="chart-badge">CO-PILOTS</span></div>
-        <div class="chartbox"><canvas id="chFo" aria-label="Co-pilot fuel savings ranking"></canvas></div>
+        <div class="card-heading"><div><h3>Co-pilot ranking</h3><p>Average fuel saved per flight (kg) · minimum flight threshold applied</p></div><span class="chart-badge">CO-PILOTS</span></div>
+        <div class="chartbox"><canvas id="chFo" aria-label="Co-pilot average fuel saved per flight ranking in kilograms"></canvas></div>
         <div class="scroll table-wrap" id="tblFo"></div>
       </section>
     </div>
 
     <section class="card table-card">
-      <div class="card-heading"><div><h3>Monthly crew leaders</h3><p>Top captain and co-pilot in each month, using the current flight threshold</p></div><span class="chart-badge">HISTORY</span></div>
+      <div class="card-heading"><div><h3>Monthly crew leaders</h3><p>Top captain and co-pilot by average fuel saved per flight, using the current flight threshold</p></div><span class="chart-badge">HISTORY</span></div>
       <div class="scroll table-wrap" id="tblBest"></div>
     </section>
 
@@ -230,7 +230,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="firebase-config.js"></script>
-<script src="supabase-config.js?v=20261208-manual-sync"></script>
-<script src="app.js?v=20261208-manual-sync"></script>
+<script src="supabase-config.js?v=20261208-average-crew-ranking"></script>
+<script src="app.js?v=20261208-average-crew-ranking"></script>
 </body>
 </html>
