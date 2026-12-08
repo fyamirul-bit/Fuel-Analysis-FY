@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 const STORE = 'fuelAnalysisData.v1';
 const SOURCE_STORE = 'fuelAnalysisSources.v1';
+const SUPABASE_DELETE_BATCH_SIZE = 25;
 const reportOnly = document.body.classList.contains('report-only');
 let all = [];        // every stored flight record
 let sources = [];    // uploaded reports represented by stored flights
@@ -195,8 +196,8 @@ async function syncCloudCollection(collection, currentDocs, previousDocs) {
     const {error} = await supabaseDb.from(collection).upsert(rows, {onConflict:'id'});
     if (error) throw new Error('Could not save ' + collection + ': ' + error.message);
   }
-  for (let offset = 0; offset < deletions.length; offset += 400) {
-    const ids = deletions.slice(offset, offset + 400);
+  for (let offset = 0; offset < deletions.length; offset += SUPABASE_DELETE_BATCH_SIZE) {
+    const ids = deletions.slice(offset, offset + SUPABASE_DELETE_BATCH_SIZE);
     const {error} = await supabaseDb.from(collection).delete().in('id', ids);
     if (error) throw new Error('Could not delete from ' + collection + ': ' + error.message);
   }

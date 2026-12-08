@@ -154,6 +154,7 @@ input[type="number"] { width: 105px; }
 .chartbox { position: relative; min-width: 0; height: 225px; margin: 15px -2px 6px; overflow: hidden; }
 .chartbox canvas { max-width: 100%; }
 .table-wrap { max-height: 295px; overflow: auto; margin-top: 13px; border-top: 1px solid #f2e7dc; }
+#tblMonth { max-height: none; overflow: visible; }
 #tblWeek { overflow-x: hidden; overflow-y: auto; }
 #tblWeek .weekly-table { width: 100%; min-width: 0; table-layout: fixed; font-size: 10px; }
 #tblWeek .weekly-table th, #tblWeek .weekly-table td { padding: 8px 4px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
