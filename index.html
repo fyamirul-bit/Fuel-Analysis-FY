@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#fff7f0">
-<title>Fuel Analysis Dashboard</title>
+<meta name="theme-color" content="#f48221">
+<title>Firefly Fuel Analysis</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=20261208-average-crew-ranking">
+<link rel="stylesheet" href="style.css?v=20261208-firefly-brand">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="brand-mark">F</span><span>Flight operations <strong>Fuel insights</strong></span></div>
+  <div class="brand"><span class="brand-logo-frame"><img class="brand-logo" src="assets/firefly-logo.png" alt="Firefly"></span><span class="brand-title">Fuel Analysis</span></div>
   <div class="topbar-actions">
     <span class="topbar-note"><span class="status-dot"></span> Shared team database</span>
     <button class="button button-quiet topbar-sync hidden" id="syncData" type="button" aria-label="Sync shared dashboard data" title="Sync shared dashboard data"><span aria-hidden="true">↻</span> Sync</button>
@@ -21,11 +21,10 @@
 <main>
   <section class="page-intro">
     <div>
-      <p class="eyebrow">OPERATIONS INTELLIGENCE</p>
+      <p class="eyebrow">FLIGHT OPERATIONS, FLEET OPS NAVDOC & TECH</p>
       <h1>Fuel performance</h1>
       <p class="intro-copy">A clear view of fuel efficiency, crew performance, and delay patterns across your fleet.</p>
     </div>
-    <div class="intro-mark" aria-hidden="true">FUEL<br><span>↗</span></div>
   </section>
 
   <section id="firebaseGate" class="card upload-card noprint">
@@ -224,13 +223,13 @@
       <div class="scroll table-wrap" id="tblOver"></div>
     </section>
   </section>
-  <footer class="page-footer">Fuel insights <span>·</span> Shared with verified email accounts</footer>
+  <footer class="page-footer">Firefly Fuel Analysis <span>·</span> Shared with verified email accounts</footer>
 </main>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="firebase-config.js"></script>
-<script src="supabase-config.js?v=20261208-average-crew-ranking"></script>
-<script src="app.js?v=20261208-average-crew-ranking"></script>
+<script src="supabase-config.js?v=20261208-firefly-brand"></script>
+<script src="app.js?v=20261208-firefly-brand"></script>
 </body>
 </html>

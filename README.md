@@ -1,4 +1,4 @@
-# Fuel Analysis Dashboard
+# Firefly Fuel Analysis
 
 The static dashboard uses Firebase Authentication for email/password sign-in, email verification, and password resets. Supabase PostgreSQL stores the shared flight data. Firebase users do not need to register again.
 
@@ -42,4 +42,5 @@ The dashboard also keeps a best-effort cache in the current browser; Supabase re
 - `firebase-config.js` - public Firebase web configuration
 - `supabase-config.js` - public Supabase URL and publishable key
 - `supabase-schema.sql` - Supabase tables, row-level security, admin function, and realtime setup
+- `assets/` - Firefly logo and aircraft header images
 - `firestore.rules` - legacy Firestore rules; not used by the Supabase-backed dashboard

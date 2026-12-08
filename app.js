@@ -892,10 +892,24 @@ $('downloadHtml').addEventListener('click', async () => {
       if (!response.ok) throw new Error('Could not load ' + url + ' (HTTP ' + response.status + ').');
       return response.text();
     };
-    const [css, chartSource, appSource] = await Promise.all([
+    const fetchDataUrl = async url => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Could not load ' + url + ' (HTTP ' + response.status + ').');
+      const blob = await response.blob();
+      const reader = new FileReader();
+      const result = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('Could not read image ' + url + '.'));
+        reader.readAsDataURL(blob);
+      });
+      return result;
+    };
+    const [css, chartSource, appSource, logoDataUrl, aircraftDataUrl] = await Promise.all([
       fetchText(new URL('style.css', location.href)),
       fetchText('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'),
-      fetchText(new URL('app.js', location.href))
+      fetchText(new URL('app.js', location.href)),
+      fetchDataUrl(new URL('assets/firefly-logo.png', location.href)),
+      fetchDataUrl(new URL('assets/firefly-aircraft.png', location.href))
     ]);
     const copy = document.documentElement.cloneNode(true);
     const copyHead = copy.querySelector('head');
@@ -908,9 +922,11 @@ $('downloadHtml').addEventListener('click', async () => {
     copy.querySelector('.metric-note').textContent += ' This shared file is a read-only dashboard with embedded flight data.';
     copy.querySelectorAll('.download-html, .print-button').forEach(el => el.remove());
     copy.querySelectorAll('link[rel="stylesheet"], script').forEach(el => el.remove());
+    copy.querySelector('.brand-logo').src = logoDataUrl;
 
     const style = document.createElement('style');
-    style.textContent = css + '\nbody.report-only .table-wrap, body.report-only .scroll { max-height: none; overflow: visible; }';
+    const standaloneCss = css.replace(/url\((["']?)assets\/firefly-aircraft\.png\1\)/g, 'url("' + aircraftDataUrl + '")');
+    style.textContent = standaloneCss + '\nbody.report-only .table-wrap, body.report-only .scroll { max-height: none; overflow: visible; }';
     copyHead.append(style);
 
     const reportFlights = all.map(({sources, sourceRows, ...record}) => record);

@@ -16,28 +16,26 @@
 body { margin: 0; background: var(--canvas); color: var(--ink); font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; }
 button, select, input { border-radius: 9px; }
-.topbar { height: 68px; padding: 0 max(28px, calc((100% - 1280px) / 2)); display: flex; align-items: center; justify-content: space-between; background: #45230f; border-bottom: 1px solid #603418; }
-.brand { display: flex; align-items: center; gap: 11px; color: #e8c5a9; font-size: 12px; }
-.brand strong { display: block; color: white; font-size: 14px; font-weight: 700; }
-.brand-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(145deg, #f3a34e, #c65d16); color: white; font-size: 19px; font-weight: 800; box-shadow: 0 5px 15px rgba(198, 93, 22, .3); }
-.topbar-note { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid #704323; border-radius: 20px; color: #ecd3bf; font-size: 11px; }
+.topbar { height: 68px; padding: 0 max(28px, calc((100% - 1280px) / 2)); display: flex; align-items: center; justify-content: space-between; background: #f48221; border-bottom: 1px solid #de7418; }
+.brand { display: flex; align-items: center; gap: 11px; color: #ffffff; font-size: 12px; }
+.brand-logo-frame { position: relative; width: 112px; height: 50px; display: block; flex: 0 0 auto; overflow: hidden; background: #f48221; }
+.brand-logo { position: absolute; top: 50%; left: 50%; width: 250px; max-width: none; height: auto; display: block; transform: translate(-50%, -50%); }
+.brand-title { color: #ffffff; font-size: 16px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; }
+.topbar-note { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border: 1px solid rgba(255,255,255,.4); border-radius: 20px; color: #ffffff; font-size: 11px; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
-.topbar-signout, .topbar-sync { min-height: 34px; border-color: #704323; background: transparent; color: #ecd3bf; }
-.topbar-signout:hover, .topbar-sync:hover:not(:disabled) { background: #603418; }
+.topbar-signout, .topbar-sync { min-height: 34px; border-color: rgba(255,255,255,.55); background: transparent; color: #ffffff; }
+.topbar-signout:hover, .topbar-sync:hover:not(:disabled) { background: rgba(255,255,255,.16); }
 .topbar-sync span { margin-right: 3px; font-size: 15px; }
 .topbar-sync[aria-busy="true"] span { display: inline-block; animation: upload-spin .8s linear infinite; }
 .status-dot { width: 8px; height: 8px; display: inline-block; border-radius: 50%; background: #6bd2a0; box-shadow: 0 0 0 3px rgba(107, 210, 160, .13); }
 main { width: min(1280px, 100%); margin: 0 auto; padding: 34px 30px 28px; }
-.page-intro { position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; min-height: 205px; margin-bottom: 22px; padding: 34px 40px; border: 1px solid #603418; border-radius: 22px; background: radial-gradient(ellipse at 82% 15%, rgba(243, 163, 78, .35), transparent 38%), linear-gradient(115deg, #482612, #713716 70%, #8a4319); box-shadow: 0 16px 34px rgba(94, 52, 25, .2); }
-.page-intro:after { content: ""; position: absolute; top: -125px; right: 62px; width: 360px; height: 360px; border: 1px solid rgba(255, 215, 177, .2); border-radius: 50%; box-shadow: 0 0 0 34px rgba(255, 215, 177, .055), 0 0 0 70px rgba(255, 215, 177, .035); pointer-events: none; }
+.page-intro { position: relative; overflow: hidden; display: flex; align-items: center; min-height: 205px; margin-bottom: 22px; padding: 34px 40px; border: 1px solid #603418; border-radius: 22px; background: linear-gradient(90deg, rgba(48, 30, 25, .88) 0%, rgba(48, 30, 25, .63) 43%, rgba(48, 30, 25, .12) 100%), url("assets/firefly-aircraft.png") center 53% / cover no-repeat; box-shadow: 0 16px 34px rgba(94, 52, 25, .2); }
 .page-intro > div:first-child { position: relative; z-index: 1; }
 .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: 1.35px; }
 .page-intro .eyebrow { color: #ffc078; }
 h1, h2, h3, p { margin-top: 0; }
 h1 { margin-bottom: 9px; color: #fff; font-size: clamp(31px, 4vw, 43px); line-height: 1.12; letter-spacing: -1.45px; }
 .intro-copy { max-width: 610px; margin-bottom: 0; color: #f0d7c1; font-size: 15px; line-height: 1.6; }
-.intro-mark { position: relative; z-index: 1; width: 118px; height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border: 1px solid rgba(255, 215, 177, .42); border-radius: 50%; background: rgba(72, 38, 18, .42); color: #f7ddc5; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; line-height: 1.4; box-shadow: 0 0 0 9px rgba(255, 215, 177, .07); }
-.intro-mark span { color: #ffc078; font-size: 32px; }
 .card { min-width: 0; padding: 23px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); box-shadow: var(--shadow); }
 .upload-card { margin-bottom: 26px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -190,14 +188,17 @@ tr.best td { background: #fff0e3; color: var(--accent-dark); font-weight: 700; }
   .grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 540px) {
-  .topbar { height: 58px; padding: 0 16px; }
+  .topbar { height: 58px; padding: 0 12px; }
+  .brand { gap: 6px; }
+  .brand-logo-frame { width: 75px; height: 40px; }
+  .brand-logo { width: 170px; }
+  .brand-title { font-size: 13px; }
   .topbar-note { font-size: 0; }
   .topbar-note .status-dot { font-size: initial; }
   .topbar-actions { gap: 6px; }
   .topbar-signout, .topbar-sync { min-height: 32px; padding: 0 9px; font-size: 11px; }
   main { padding: 24px 14px 18px; }
-  .page-intro { min-height: 125px; }
-  .intro-mark { width: 62px; padding-left: 12px; font-size: 9px; }
+  .page-intro { min-height: 160px; padding: 22px; }
   .intro-copy { max-width: 300px; font-size: 13px; }
   .card { padding: 17px; border-radius: 13px; }
   .upload-row { align-items: stretch; }
