@@ -1103,7 +1103,10 @@ function draw(id, type, labels, values, opts = {}) {
 }
 
 function rankTable(map, nameFn, min) {
-  const rows = [...map.entries()].map(([id, l]) => ({name:nameFn(l[0]) || id, n:l.length, avg:sum(l, r => r.saves) / l.length})).filter(r => r.n >= min).sort((a, b) => b.avg - a.avg);
+  const rows = [...map.entries()]
+    .map(([id, l]) => ({name:nameFn(l[0]) || id, n:l.length, avg:sum(l, r => r.saves) / l.length}))
+    .filter(r => r.n >= min && String(r.name).trim().toUpperCase() !== '#N/A')
+    .sort((a, b) => b.avg - a.avg);
   return rows;
 }
 
