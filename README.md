@@ -28,7 +28,7 @@ Supabase stores each flight record and upload source separately in `fuel_flights
 
 Crew rankings and monthly crew leaders use average net fuel saved per flight (kg), with the configured minimum-flight threshold; crew rows whose displayed name is `#N/A` are excluded from rankings. The weekly chart shows the ten latest available Monday-to-Sunday weeks; the table lists all weeks and scrolls vertically after 12 rows. Both use ISO week numbering (for example, November 30–December 6, 2026 is Week 49). Fuel savings are also summarized monthly, quarterly, and yearly using planned burn, actual burn, fuel saved, and savings percentage. The quarterly chart compares planned and actual fuel burn in kg; the yearly doughnut breaks down the latest reporting year, while the yearly table retains all years.
 
-Use **Export analysis to PDF** to open the browser print dialog with the analysis only; choose **Save as PDF** (or the device's equivalent). The PDF includes the charts and full tables, but not the upload controls or filters.
+Use **Export analysis to PDF** to open the browser print dialog with the analysis only; choose **Save as PDF** (or the device's equivalent). The PDF includes the charts and full tables, but not the upload controls or filters. The weekly fuel savings dashboard also has **Export PDF** and **Export PNG image** buttons to save just that dashboard section.
 
 Use **Manage uploaded reports** to see the total number of unique stored flights and remove individual imported files. Flights duplicated in another retained report stay in the dashboard. Stored flights without a matching upload record are grouped as “Previously stored flights (source unknown)” so they remain visible and manageable.
 
@@ -42,5 +42,5 @@ The dashboard also keeps a best-effort cache in the current browser; Supabase re
 - `firebase-config.js` - public Firebase web configuration
 - `supabase-config.js` - public Supabase URL and publishable key
 - `supabase-schema.sql` - Supabase tables, row-level security, admin function, and realtime setup
-- `firefly-logo.png` and `firefly-aircraft.png` - Firefly logo and aircraft header images
+- `firefly-logo.png`, `firefly-logo-orange.png`, and `firefly-aircraft.png` - Firefly logos and aircraft header image
 - `firestore.rules` - legacy Firestore rules; not used by the Supabase-backed dashboard

@@ -7,7 +7,8 @@
 <title>Firefly Fuel Analysis</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=20261208-firefly-brand">
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<link rel="stylesheet" href="style.css?v=20261215-weekly-export">
 </head>
 <body>
 <header class="topbar">
@@ -162,6 +163,42 @@
       </section>
     </div>
 
+    <section class="atr-weekly-dashboard hidden" id="atrWeeklyDashboard" aria-label="Weekly fuel savings dashboard">
+      <div class="atr-dashboard-header">
+        <div class="atr-dashboard-title">
+          <img class="atr-dashboard-logo" src="firefly-logo-orange.png" alt="Firefly">
+          <h2>Weekly Fuel Savings:<br><span id="atrAircraftName">ATR72-500</span></h2>
+        </div>
+        <div class="atr-dashboard-metrics">
+          <article class="atr-metric-card">
+            <span>Total Fuel Savings</span>
+            <strong id="atrTotalSavings">-</strong>
+            <small>(OFP - Actual) kg</small>
+          </article>
+          <article class="atr-metric-card">
+            <span>Average Fuel Burn</span>
+            <strong id="atrAverageBurn">-</strong>
+            <small>per Flight (kg)</small>
+          </article>
+        </div>
+      </div>
+      <div class="atr-export-actions noprint" aria-label="Export weekly dashboard">
+        <button class="button button-quiet" id="exportAtrPdf" type="button">Export PDF</button>
+        <button class="button button-secondary" id="exportAtrPng" type="button">Export PNG image</button>
+      </div>
+      <div class="atr-dashboard-body">
+        <article class="atr-week-summary">
+          <h3><span id="atrWeekNumber">-</span>:<br><span id="atrWeekRange">-</span></h3>
+          <strong id="atrWeekSavings">-%</strong>
+          <p>Actual fuel burn : <b id="atrActualBurn">-</b> kg</p>
+        </article>
+        <article class="atr-week-chart">
+          <h3>Week 49 vs Week 50</h3>
+          <div class="atr-chartbox"><canvas id="chAtrWeek" aria-label="Weekly fuel saved comparison"></canvas></div>
+        </article>
+      </div>
+    </section>
+
     <div class="section-heading block-heading">
       <div><p class="eyebrow">LONG-RANGE FUEL</p><h2>Quarterly &amp; yearly analysis</h2></div>
       <span class="section-caption">Fuel totals only · weighted by planned burn</span>
@@ -230,6 +267,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="firebase-config.js"></script>
 <script src="supabase-config.js?v=20261208-firefly-brand"></script>
-<script src="app.js?v=20261209-exclude-na-rank"></script>
+<script src="app.js?v=20261215-weekly-export"></script>
 </body>
 </html>

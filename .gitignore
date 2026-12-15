@@ -1,0 +1,4 @@
+# Never commit raw flight data (contains crew names and IDs)
+*.csv
+*.xlsx
+*.xls

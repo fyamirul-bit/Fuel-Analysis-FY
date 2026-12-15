@@ -882,6 +882,41 @@ $('export').addEventListener('click', () => {
   a.download = 'fuel-data-merged.csv'; a.click();
 });
 
+$('exportAtrPdf').addEventListener('click', () => {
+  document.body.classList.add('atr-export-only');
+  window.print();
+});
+
+$('exportAtrPng').addEventListener('click', async () => {
+  const button = $('exportAtrPng');
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Preparing PNG...';
+  try {
+    if (typeof html2canvas !== 'function') throw new Error('The image export tool did not load. Refresh the page and try again.');
+    const canvas = await html2canvas($('atrWeeklyDashboard'), {
+      backgroundColor: '#ffffff',
+      scale: 2,
+      useCORS: true,
+      onclone(clonedDocument) {
+        const actions = clonedDocument.querySelector('.atr-export-actions');
+        if (actions) actions.remove();
+      }
+    });
+    const link = document.createElement('a');
+    const fleet = $('atrAircraftName').textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'fleet';
+    const week = $('atrWeekNumber').textContent.replace(/\D/g, '') || 'latest';
+    link.download = 'weekly-fuel-savings-' + fleet + '-week-' + week + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch (error) {
+    alert('Could not export the weekly dashboard as a PNG image: ' + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = originalLabel;
+  }
+});
+
 $('downloadHtml').addEventListener('click', async () => {
   const button = $('downloadHtml');
   button.disabled = true;
@@ -904,11 +939,13 @@ $('downloadHtml').addEventListener('click', async () => {
       });
       return result;
     };
-    const [css, chartSource, appSource, logoDataUrl, aircraftDataUrl] = await Promise.all([
+    const [css, chartSource, imageExportSource, appSource, logoDataUrl, orangeLogoDataUrl, aircraftDataUrl] = await Promise.all([
       fetchText(new URL('style.css', location.href)),
       fetchText('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'),
+      fetchText('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'),
       fetchText(new URL('app.js', location.href)),
       fetchDataUrl(new URL('firefly-logo.png', location.href)),
+      fetchDataUrl(new URL('firefly-logo-orange.png', location.href)),
       fetchDataUrl(new URL('firefly-aircraft.png', location.href))
     ]);
     const copy = document.documentElement.cloneNode(true);
@@ -923,6 +960,7 @@ $('downloadHtml').addEventListener('click', async () => {
     copy.querySelectorAll('.download-html, .print-button').forEach(el => el.remove());
     copy.querySelectorAll('link[rel="stylesheet"], script').forEach(el => el.remove());
     copy.querySelector('.brand-logo').src = logoDataUrl;
+    copy.querySelector('.atr-dashboard-logo').src = orangeLogoDataUrl;
 
     const style = document.createElement('style');
     const standaloneCss = css.replace(/url\((["']?)firefly-aircraft\.png\1\)/g, 'url("' + aircraftDataUrl + '")');
@@ -939,6 +977,10 @@ $('downloadHtml').addEventListener('click', async () => {
     const chart = document.createElement('script');
     chart.textContent = chartSource;
     copyHead.append(chart);
+
+    const imageExport = document.createElement('script');
+    imageExport.textContent = imageExportSource;
+    copyHead.append(imageExport);
 
     const app = document.createElement('script');
     app.textContent = appSource;
@@ -988,6 +1030,7 @@ window.addEventListener('beforeprint', () => {
 window.addEventListener('afterprint', () => {
   Object.values(charts).forEach(chart => chart.resize());
   document.querySelectorAll('.scroll, .table-wrap').forEach(el => { el.style.maxHeight = el.dataset.screenMaxHeight || ''; delete el.dataset.screenMaxHeight; });
+  document.body.classList.remove('atr-export-only');
 });
 
 function draw(id, type, labels, values, opts = {}) {
@@ -1198,6 +1241,99 @@ function rankHtml(rows) {
     rows.map((r, i) => `<tr class="${i === 0 ? 'best' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="n">${kg(r.avg)}</td></tr>`).join('') + '</table>';
 }
 
+function renderAtrWeeklyDashboard(data, acSel) {
+  const dashboard = $('atrWeeklyDashboard');
+  if (!data.length) {
+    dashboard.classList.add('hidden');
+    if (charts.chAtrWeek) { charts.chAtrWeek.destroy(); delete charts.chAtrWeek; }
+    return;
+  }
+
+  const weeks = [...group(data, r => weekStart(r.date, 1)).entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  if (!weeks.length) return;
+
+  const [latestStart, latestFlights] = weeks[weeks.length - 1];
+  const previous = weeks[weeks.length - 2] || null;
+  const weekNumber = isoWeek(latestStart);
+  const actualBurn = sum(latestFlights, r => r.act);
+  const plannedBurn = sum(latestFlights, r => r.ofp);
+  const totalSavings = plannedBurn - actualBurn;
+  const weekSavings = plannedBurn ? totalSavings / plannedBurn * 100 : 0;
+
+  dashboard.classList.remove('hidden');
+  $('atrAircraftName').textContent = acSel === '*' ? 'All aircraft' : acSel;
+  $('atrWeekNumber').textContent = 'Week ' + weekNumber;
+  $('atrWeekRange').textContent = fmtWeekRange(latestStart);
+  $('atrTotalSavings').textContent = kg(totalSavings);
+  $('atrAverageBurn').textContent = kg(latestFlights.length ? actualBurn / latestFlights.length : 0);
+  $('atrWeekSavings').textContent = f1(weekSavings);
+  $('atrActualBurn').textContent = kg(actualBurn);
+
+  const chartEntries = previous ? [previous, [latestStart, latestFlights]] : [[latestStart, latestFlights]];
+  const chartLabels = chartEntries.map(([start]) => 'Week ' + isoWeek(start));
+  const chartValues = chartEntries.map(([, flights]) => {
+    const planned = sum(flights, r => r.ofp);
+    return planned ? (planned - sum(flights, r => r.act)) / planned * 100 : 0;
+  });
+  document.querySelector('.atr-week-chart h3').textContent =
+    previous ? 'Week ' + isoWeek(previous[0]) + ' vs Week ' + weekNumber : 'Week ' + weekNumber;
+
+  if (charts.chAtrWeek) charts.chAtrWeek.destroy();
+  charts.chAtrWeek = new Chart($('chAtrWeek'), {
+    type: 'bar',
+    data: {
+      labels: chartLabels,
+      datasets: [{
+        data: chartValues,
+        backgroundColor: '#c65d16',
+        borderRadius: 28,
+        borderSkipped: false,
+        barPercentage: 0.84,
+        categoryPercentage: 0.72
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: {padding: {top: 28, right: 4, bottom: 0, left: 4}},
+      plugins: {
+        legend: {display: false},
+        tooltip: {
+          backgroundColor: '#492713',
+          titleColor: '#ffffff',
+          bodyColor: '#ffead7',
+          callbacks: {label: c => f1(c.parsed.y)}
+        }
+      },
+      scales: {
+        x: {grid: {display: false}, border: {display: false}, ticks: {color: '#2b211b', font: {size: 12}}},
+        y: {
+          beginAtZero: true,
+          suggestedMax: Math.max(20, ...chartValues.map(v => v + 3)),
+          border: {display: false},
+          grid: {color: '#ece5df'},
+          ticks: {stepSize: 5, color: '#79685f', callback: value => value}
+        }
+      }
+    },
+    plugins: [{
+      id: 'atr-week-values',
+      afterDatasetsDraw(chart) {
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#2b211b';
+        ctx.font = '700 13px Segoe UI, Arial, sans-serif';
+        chart.getDatasetMeta(0).data.forEach((bar, i) => {
+          ctx.fillText(chart.data.datasets[0].data[i].toFixed(1), bar.x, bar.y - 8);
+        });
+        ctx.restore();
+      }
+    }]
+  });
+}
+
 function fitWeeklyTable() {
   const container = $('tblWeek'), table = container.querySelector('.weekly-table');
   if (!table) return;
@@ -1279,6 +1415,7 @@ function render(wantMonth) {
     }).join('') + '</table>';
   fitWeeklyTable();
   draw('chWeek', 'line', chartWk.map(([k]) => 'Week ' + isoWeek(k)), chartWp);
+  renderAtrWeeklyDashboard(data, acSel);
 
   // Monthly
   const mo = [...group(data, r => r.date.slice(0, 7)).entries()].sort((a, b) => a[0].localeCompare(b[0]));
